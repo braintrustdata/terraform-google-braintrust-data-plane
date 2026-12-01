@@ -66,7 +66,7 @@ variable "local_ssd_count" {
   default     = null
 
   validation {
-    condition     = var.local_ssd_count == null || (var.local_ssd_count >= 1 && floor(var.local_ssd_count) == var.local_ssd_count)
+    condition     = var.local_ssd_count == null ? true : var.local_ssd_count >= 1 && floor(var.local_ssd_count) == var.local_ssd_count
     error_message = "`local_ssd_count` must be null or a positive integer."
   }
 }

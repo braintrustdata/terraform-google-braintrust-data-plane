@@ -557,7 +557,7 @@ variable "gke_standard_node_pools" {
   validation {
     condition = alltrue([
       for _, pool in var.gke_standard_node_pools :
-      pool.local_ssd_count == null || (
+      pool.local_ssd_count == null ? true : (
         floor(pool.local_ssd_count) == pool.local_ssd_count &&
         pool.local_ssd_count >= 1
       )
