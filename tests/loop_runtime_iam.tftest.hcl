@@ -39,12 +39,12 @@ run "enabled_creates_dedicated_identity_and_bucket_access" {
     condition = alltrue(flatten([
       for bucket, grants in {
         "braintrust-storage" = {
-          "roles/storage.objectAdmin"        = google_storage_bucket_iam_member.loop_runtime_brainstore_gcs_object_admin[0]
-          "roles/storage.legacyBucketReader" = google_storage_bucket_iam_member.loop_runtime_brainstore_gcs_reader[0]
+          "roles/storage.objectAdmin"        = google_storage_bucket_iam_member.bucket_access["loop_runtime/brainstore/object_admin"]
+          "roles/storage.legacyBucketReader" = google_storage_bucket_iam_member.bucket_access["loop_runtime/brainstore/reader"]
         }
         "braintrust-api" = {
-          "roles/storage.objectAdmin"        = google_storage_bucket_iam_member.loop_runtime_api_bucket_gcs_object_admin[0]
-          "roles/storage.legacyBucketReader" = google_storage_bucket_iam_member.loop_runtime_api_bucket_gcs_reader[0]
+          "roles/storage.objectAdmin"        = google_storage_bucket_iam_member.bucket_access["loop_runtime/api/object_admin"]
+          "roles/storage.legacyBucketReader" = google_storage_bucket_iam_member.bucket_access["loop_runtime/api/reader"]
         }
         } : [for role, grant in grants :
         grant.bucket == bucket && grant.role == role && grant.member == "serviceAccount:${google_service_account.loop_runtime[0].email}"
@@ -69,6 +69,28 @@ run "enabled_creates_dedicated_identity_and_bucket_access" {
       ])
     )
     error_message = "Loop must preserve the existing API and Brainstore Workload Identity bindings."
+  }
+}
+
+run "bucket_access_grants_each_account_both_buckets" {
+  command = plan
+  module { source = "./modules/gke-iam" }
+
+  assert {
+    condition = toset(keys(google_storage_bucket_iam_member.bucket_access)) == toset([
+      for grant in setproduct(["braintrust", "brainstore", "loop_runtime"], ["api", "brainstore"], ["object_admin", "reader"]) :
+      join("/", grant)
+    ])
+    error_message = "Each workload account must keep object admin and bucket reader access on both deployment buckets."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, grant in google_storage_bucket_iam_member.bucket_access :
+      grant.bucket == { api = "braintrust-api", brainstore = "braintrust-storage" }[split("/", key)[1]] &&
+      grant.role == { object_admin = "roles/storage.objectAdmin", reader = "roles/storage.legacyBucketReader" }[split("/", key)[2]]
+    ])
+    error_message = "Bucket access keys must map to the matching bucket and role."
   }
 }
 
@@ -98,10 +120,7 @@ run "disabled_creates_no_loop_identity_or_grants" {
       output.loop_runtime_service_account == null &&
       length(google_service_account.loop_runtime) == 0 &&
       length(google_service_account_iam_binding.loop_runtime_workload_identity) == 0 &&
-      length(google_storage_bucket_iam_member.loop_runtime_brainstore_gcs_object_admin) == 0 &&
-      length(google_storage_bucket_iam_member.loop_runtime_brainstore_gcs_reader) == 0 &&
-      length(google_storage_bucket_iam_member.loop_runtime_api_bucket_gcs_object_admin) == 0 &&
-      length(google_storage_bucket_iam_member.loop_runtime_api_bucket_gcs_reader) == 0
+      length([for key in keys(google_storage_bucket_iam_member.bucket_access) : key if startswith(key, "loop_runtime/")]) == 0
     )
     error_message = "Disabled workers must create no Loop identity or bucket access and return a null identity output."
   }

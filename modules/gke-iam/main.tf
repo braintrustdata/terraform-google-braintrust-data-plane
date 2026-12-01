@@ -29,30 +29,6 @@ resource "google_service_account_iam_member" "braintrust_token_creator" {
   member             = "serviceAccount:${google_service_account.braintrust.email}"
 }
 
-resource "google_storage_bucket_iam_member" "braintrust_api_api_bucket_gcs_object_admin" {
-  bucket = var.braintrust_api_bucket_id
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.braintrust.email}"
-}
-
-resource "google_storage_bucket_iam_member" "braintrust_api_api_bucket_gcs_reader" {
-  bucket = var.braintrust_api_bucket_id
-  role   = "roles/storage.legacyBucketReader"
-  member = "serviceAccount:${google_service_account.braintrust.email}"
-}
-
-resource "google_storage_bucket_iam_member" "braintrust_api_brainstore_gcs_object_admin" {
-  bucket = var.brainstore_gcs_bucket_id
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.braintrust.email}"
-}
-
-resource "google_storage_bucket_iam_member" "braintrust_api_brainstore_gcs_reader" {
-  bucket = var.brainstore_gcs_bucket_id
-  role   = "roles/storage.legacyBucketReader"
-  member = "serviceAccount:${google_service_account.braintrust.email}"
-}
-
 #----------------------------------------------------------------------------------------------
 # Brainstore service account
 #----------------------------------------------------------------------------------------------
@@ -70,30 +46,6 @@ resource "google_service_account_iam_binding" "brainstore_workload_identity" {
     "serviceAccount:${var.workload_identity_pool}[${var.braintrust_kube_namespace}/${var.brainstore_kube_svc_account}]", # brainstore pods
     "serviceAccount:${var.workload_identity_pool}[${var.braintrust_kube_namespace}/${var.braintrust_kube_svc_account}]", # API pod(s)
   ]
-}
-
-resource "google_storage_bucket_iam_member" "brainstore_brainstore_gcs_object_admin" {
-  bucket = var.brainstore_gcs_bucket_id
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.brainstore.email}"
-}
-
-resource "google_storage_bucket_iam_member" "brainstore_brainstore_gcs_reader" {
-  bucket = var.brainstore_gcs_bucket_id
-  role   = "roles/storage.legacyBucketReader"
-  member = "serviceAccount:${google_service_account.brainstore.email}"
-}
-
-resource "google_storage_bucket_iam_member" "brainstore_api_bucket_gcs_object_admin" {
-  bucket = var.braintrust_api_bucket_id
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.brainstore.email}"
-}
-
-resource "google_storage_bucket_iam_member" "brainstore_api_bucket_gcs_reader" {
-  bucket = var.braintrust_api_bucket_id
-  role   = "roles/storage.legacyBucketReader"
-  member = "serviceAccount:${google_service_account.brainstore.email}"
 }
 
 resource "google_service_account_iam_member" "brainstore_impersonation_target" {
@@ -123,32 +75,48 @@ resource "google_service_account_iam_binding" "loop_runtime_workload_identity" {
   ]
 }
 
-resource "google_storage_bucket_iam_member" "loop_runtime_brainstore_gcs_object_admin" {
-  count  = var.loop_runtime_enabled ? 1 : 0
-  bucket = var.brainstore_gcs_bucket_id
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.loop_runtime[0].email}"
+#----------------------------------------------------------------------------------------------
+# Deployment bucket access
+#
+# The API, Brainstore, and Loop runtime accounts each receive object admin and bucket
+# read access on both deployment buckets. Keys are "<account>/<bucket>/<role>" and must
+# stay stable: moved_state.tf maps the previous per-grant resources onto them.
+#----------------------------------------------------------------------------------------------
+locals {
+  bucket_access_accounts = merge(
+    {
+      braintrust = google_service_account.braintrust.email
+      brainstore = google_service_account.brainstore.email
+    },
+    { for sa in google_service_account.loop_runtime : "loop_runtime" => sa.email },
+  )
+
+  bucket_access_buckets = {
+    api        = var.braintrust_api_bucket_id
+    brainstore = var.brainstore_gcs_bucket_id
+  }
+
+  bucket_access_roles = {
+    object_admin = "roles/storage.objectAdmin"
+    reader       = "roles/storage.legacyBucketReader"
+  }
+
+  bucket_access_grants = {
+    for grant in setproduct(keys(local.bucket_access_accounts), keys(local.bucket_access_buckets), keys(local.bucket_access_roles)) :
+    "${grant[0]}/${grant[1]}/${grant[2]}" => {
+      bucket = local.bucket_access_buckets[grant[1]]
+      role   = local.bucket_access_roles[grant[2]]
+      member = "serviceAccount:${local.bucket_access_accounts[grant[0]]}"
+    }
+  }
 }
 
-resource "google_storage_bucket_iam_member" "loop_runtime_brainstore_gcs_reader" {
-  count  = var.loop_runtime_enabled ? 1 : 0
-  bucket = var.brainstore_gcs_bucket_id
-  role   = "roles/storage.legacyBucketReader"
-  member = "serviceAccount:${google_service_account.loop_runtime[0].email}"
-}
+resource "google_storage_bucket_iam_member" "bucket_access" {
+  for_each = local.bucket_access_grants
 
-resource "google_storage_bucket_iam_member" "loop_runtime_api_bucket_gcs_object_admin" {
-  count  = var.loop_runtime_enabled ? 1 : 0
-  bucket = var.braintrust_api_bucket_id
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.loop_runtime[0].email}"
-}
-
-resource "google_storage_bucket_iam_member" "loop_runtime_api_bucket_gcs_reader" {
-  count  = var.loop_runtime_enabled ? 1 : 0
-  bucket = var.braintrust_api_bucket_id
-  role   = "roles/storage.legacyBucketReader"
-  member = "serviceAccount:${google_service_account.loop_runtime[0].email}"
+  bucket = each.value.bucket
+  role   = each.value.role
+  member = each.value.member
 }
 
 resource "google_storage_bucket_iam_member" "sandbox_filesystems_worker" {
