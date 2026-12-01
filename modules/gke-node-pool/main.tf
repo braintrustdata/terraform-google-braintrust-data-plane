@@ -11,9 +11,6 @@ locals {
 }
 
 resource "terraform_data" "machine_type" {
-  # GKE cannot update Local SSD attachment after pool creation. Include an
-  # explicit count in the replacement trigger, but retain the simple value for
-  # ordinary node pools to avoid state churn for existing pools.
   triggers_replace = var.enable_nested_virtualization || var.raw_local_ssd || var.local_ssd_count != null ? jsonencode([var.machine_type, var.enable_nested_virtualization, var.raw_local_ssd, var.local_ssd_count]) : var.machine_type
 }
 
