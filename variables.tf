@@ -496,8 +496,9 @@ variable "gke_standard_node_pools" {
     max_unavailable             = optional(number, 0)
     enable_secure_boot          = optional(bool, true)
     enable_integrity_monitoring = optional(bool, true)
+    local_ssd_count             = optional(number)
   }))
-  description = "Node pools for a Standard GKE cluster. The optional workload value lets multiple pools serve one Helm workload. The defaults use the Arm C4A machine series. Standard mode requires at least one pool for the `brainstore` workload using a machine type with bundled Local SSD. This value has no effect in Autopilot mode."
+  description = "Node pools for a Standard GKE cluster. The optional workload value lets multiple pools serve one Helm workload. The defaults use the Arm C4A machine series. Standard mode requires at least one pool for the `brainstore` workload using bundled Local SSD or a positive `local_ssd_count`. This value has no effect in Autopilot mode."
   default = {
     services = {
       machine_type         = "c4a-standard-16"
@@ -542,14 +543,26 @@ variable "gke_standard_node_pools" {
   }
 
   # Brainstore keeps its cache on node ephemeral storage, which must be backed by
-  # Local SSD. Machine types with bundled Local SSD carry `lssd` in the machine
-  # type name, and GKE configures those disks as ephemeral storage automatically.
+  # Local SSD. Bundled Local SSD types carry `lssd` in the machine type name;
+  # other types require an explicit count that GKE validates for the selected
+  # machine type and zone.
   validation {
     condition = var.gke_cluster_mode != "standard" || alltrue([
       for name, pool in var.gke_standard_node_pools :
-      endswith(pool.machine_type, "-lssd") if coalesce(pool.workload, name) == "brainstore"
+      endswith(pool.machine_type, "-lssd") || pool.local_ssd_count != null if coalesce(pool.workload, name) == "brainstore"
     ])
-    error_message = "Every pool for the `brainstore` workload must use a machine type with bundled Local SSD, such as `c4a-standard-48-lssd`, `c4-standard-48-lssd`, or `c4d-standard-48-lssd`."
+    error_message = "Every pool for the `brainstore` workload must use a machine type with bundled Local SSD or set a positive `local_ssd_count`."
+  }
+
+  validation {
+    condition = alltrue([
+      for _, pool in var.gke_standard_node_pools :
+      pool.local_ssd_count == null || (
+        floor(pool.local_ssd_count) == pool.local_ssd_count &&
+        pool.local_ssd_count >= 1
+      )
+    ])
+    error_message = "`local_ssd_count` must be a positive integer when set."
   }
 }
 
