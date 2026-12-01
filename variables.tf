@@ -691,6 +691,18 @@ variable "brainstore_impersonation_targets" {
   default     = []
 }
 
+variable "sandbox_checkpoint_retention_days" {
+  type        = number
+  description = "Days before Loop sandbox checkpoint objects expire. Shared base-image chunks are retained; an expired checkpoint starts a fresh sandbox."
+  default     = 14
+  nullable    = false
+
+  validation {
+    condition     = var.sandbox_checkpoint_retention_days >= 1 && floor(var.sandbox_checkpoint_retention_days) == var.sandbox_checkpoint_retention_days
+    error_message = "`sandbox_checkpoint_retention_days` must be a whole number of days greater than or equal to 1."
+  }
+}
+
 variable "loop_runtime_options" {
   description = "Optional worker image, capacity, Helm and telemetry overrides for the automatic Loop bootstrap."
   type = object({

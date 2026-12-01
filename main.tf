@@ -115,6 +115,7 @@ module "storage" {
   custom_gcs_brainstore_lifecycle_rules = var.custom_gcs_brainstore_lifecycle_rules
   custom_gcs_api_lifecycle_rules        = var.custom_gcs_api_lifecycle_rules
   sandbox_filesystems_enabled           = local.isolated_workers != null
+  sandbox_checkpoint_retention_days     = var.sandbox_checkpoint_retention_days
 }
 
 module "gke-cluster" {

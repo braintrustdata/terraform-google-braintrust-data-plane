@@ -295,9 +295,11 @@ Only that node identity receives `roles/storage.objectUser` on the checkpoint
 bucket. Keep guest access to metadata and host credentials blocked by the worker.
 See [GKE host-network identity restrictions](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity#restrictions_of).
 
-Checkpoint GC owns object deletion. The bucket uses Standard storage, disables
-versioning and soft delete, and has no object expiration rules; the general
-Brainstore/API storage lifecycle settings do not apply to it. Terraform abandons
+The bucket uses Standard storage and disables versioning and soft delete; the
+general Brainstore/API storage lifecycle settings do not apply to it. Checkpoint
+objects expire after `sandbox_checkpoint_retention_days` (14 by default), and
+incomplete uploads are aborted after one day. Shared base-image chunks do not
+expire. A sandbox whose checkpoint has expired starts fresh. Terraform abandons
 the bucket instead of deleting it when isolated workers are removed. Record the
 checkpoint URI before removal and retain its encryption key. Before re-enabling
 workers with existing checkpoints, import the original bucket into Terraform state
