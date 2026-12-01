@@ -11,7 +11,9 @@ locals {
 }
 
 resource "terraform_data" "machine_type" {
-  triggers_replace = var.enable_nested_virtualization || var.raw_local_ssd || var.local_ssd_count != null ? jsonencode([var.machine_type, var.enable_nested_virtualization, var.raw_local_ssd, var.local_ssd_count]) : var.machine_type
+  triggers_replace = var.local_ssd_count == null ? (
+    var.enable_nested_virtualization || var.raw_local_ssd ? jsonencode([var.machine_type, var.enable_nested_virtualization, var.raw_local_ssd]) : var.machine_type
+  ) : jsonencode([var.machine_type, var.enable_nested_virtualization, var.raw_local_ssd, var.local_ssd_count])
 }
 
 resource "google_container_node_pool" "this" {

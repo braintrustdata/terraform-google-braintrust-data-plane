@@ -94,6 +94,19 @@ run "create_services_pool" {
   }
 }
 
+run "raw_local_ssd_keeps_existing_trigger_value" {
+  command = plan
+  module { source = "./modules/gke-node-pool" }
+  variables {
+    machine_type  = "c4-standard-4-lssd"
+    raw_local_ssd = true
+  }
+  assert {
+    condition     = terraform_data.machine_type.triggers_replace == jsonencode(["c4-standard-4-lssd", false, true])
+    error_message = "Existing raw-Local-SSD pools must retain their replacement trigger value when no explicit count is configured."
+  }
+}
+
 run "minimum_change_keeps_pool" {
   command = apply
   module { source = "./modules/gke-node-pool" }
