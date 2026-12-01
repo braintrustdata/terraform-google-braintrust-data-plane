@@ -549,9 +549,10 @@ variable "gke_standard_node_pools" {
   validation {
     condition = var.gke_cluster_mode != "standard" || alltrue([
       for name, pool in var.gke_standard_node_pools :
-      endswith(pool.machine_type, "-lssd") || pool.local_ssd_count != null if coalesce(pool.workload, name) == "brainstore"
+      (endswith(pool.machine_type, "-lssd") && pool.local_ssd_count == null) ||
+      (!endswith(pool.machine_type, "-lssd") && pool.local_ssd_count != null) if coalesce(pool.workload, name) == "brainstore"
     ])
-    error_message = "Every pool for the `brainstore` workload must use a machine type with bundled Local SSD or set a positive `local_ssd_count`."
+    error_message = "Every pool for the `brainstore` workload must use either a bundled Local SSD machine type without `local_ssd_count`, or a non-bundled machine type with a positive `local_ssd_count`."
   }
 
   validation {

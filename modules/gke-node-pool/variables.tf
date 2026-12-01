@@ -69,6 +69,11 @@ variable "local_ssd_count" {
     condition     = var.local_ssd_count == null ? true : var.local_ssd_count >= 1 && floor(var.local_ssd_count) == var.local_ssd_count
     error_message = "`local_ssd_count` must be null or a positive integer."
   }
+
+  validation {
+    condition     = !endswith(var.machine_type, "-lssd") || var.local_ssd_count == null
+    error_message = "Bundled Local SSD machine types must not set `local_ssd_count`; GKE derives their fixed count from the machine type."
+  }
 }
 
 variable "image_type" {

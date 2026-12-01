@@ -97,7 +97,7 @@ brainstore-replacement = {
 ```
 
 The Helm selector `braintrust/workload: brainstore` schedules Brainstore pods on both pools.
-Every pool for the Brainstore workload requires a machine type with bundled Local SSD.
+Every pool for the Brainstore workload requires bundled Local SSD or an explicit Local SSD count.
 Verify quota, pod readiness, and PDB behavior before deleting the source pool.
 The default single writer can restart during replacement without causing an outage.
 
@@ -166,15 +166,22 @@ Verify regional availability for the machine types in use, and set `node_locatio
 
 ### Brainstore Local SSD
 
-The `brainstore` pool must use a machine type with bundled Local SSD. These machine types carry `lssd` in the machine type name.
+The `brainstore` pool must use Local SSD. In Standard mode, the module requires either a bundled Local SSD machine type or `local_ssd_count` for machine types that require Local SSD disks to be selected explicitly.
 
-Examples include `c4a-standard-48-lssd`, `c4-standard-48-lssd`, `c4d-standard-48-lssd`, `c3-standard-44-lssd`, and `c3d-standard-30-lssd`.
+Bundled Local SSD machine types include `lssd` in the name. Examples include `c4a-standard-48-lssd`, `c4-standard-48-lssd`, `c4d-standard-48-lssd`, `c3-standard-44-lssd`, and `c3d-standard-30-lssd`.
 
-The module validates this requirement in Standard mode.
+Machine types that require Local SSD disks to be selected explicitly, such as N2D, must set a positive `local_ssd_count`:
 
-The number of Local SSD disks is a fixed property of the machine type. GKE selects that fixed count when it creates the node pool.
+```hcl
+brainstore = {
+  machine_type         = "n2d-standard-32"
+  local_ssd_count      = 4
+  total_min_node_count = 6
+  total_max_node_count = 10
+}
+```
 
-Customers configure only the machine type. The module has no Local SSD count input.
+GKE validates that the selected count is compatible with the machine type and zone.
 
 A single Brainstore writer can have a brief interruption during a node pool replacement.
 
