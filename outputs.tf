@@ -156,7 +156,7 @@ locals {
     services_node_service_account = module.gke_isolated_workers_cluster[0].gke_services_node_service_account_email
     network                       = module.gke_isolated_workers_network[0].network_self_link
     subnet                        = module.gke_isolated_workers_network[0].isolated_subnet_self_link
-    kms_key_id                    = module.kms.kms_key_id
+    kms_key_id                    = local.gke_kms_key_id
     node_cidr                     = module.gke_isolated_workers_network[0].node_cidr
     control_plane_cidr            = local.isolated_network_config.control_plane_cidr
     pod_cidr                      = local.isolated_network_config.pod_cidr
