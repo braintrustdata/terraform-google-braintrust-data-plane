@@ -127,6 +127,7 @@ run "brainstore_accepts_n2d_with_an_explicit_local_ssd_count" {
       }
       brainstore = {
         machine_type         = "n2d-standard-32"
+        disk_type            = "pd-balanced"
         local_ssd_count      = 4
         total_min_node_count = 3
         total_max_node_count = 10
@@ -148,6 +149,7 @@ run "brainstore_rejects_a_missing_explicit_local_ssd_count" {
       }
       brainstore = {
         machine_type         = "n2d-standard-32"
+        disk_type            = "pd-balanced"
         total_min_node_count = 3
         total_max_node_count = 10
       }

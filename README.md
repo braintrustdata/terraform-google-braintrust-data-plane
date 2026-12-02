@@ -175,6 +175,7 @@ Machine types that require Local SSD disks to be selected explicitly, such as N2
 ```hcl
 brainstore = {
   machine_type         = "n2d-standard-32"
+  disk_type            = "pd-balanced"
   local_ssd_count      = 4
   total_min_node_count = 6
   total_max_node_count = 10
