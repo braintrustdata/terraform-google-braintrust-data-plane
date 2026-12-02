@@ -7,6 +7,32 @@ This module is used to create the VPC, Databases, Redis, Storage, IAM, and assoc
 Module input variables are defined in [`variables.tf`](variables.tf) and
 outputs are defined in [`outputs.tf`](outputs.tf).
 
+## Existing Cloud KMS keys
+
+By default, the module creates one regional Cloud KMS CryptoKey and uses it for
+Cloud SQL, Redis, GCS, and GKE. Set `kms_key_ids` to use existing CryptoKeys by
+service type instead:
+
+```hcl
+kms_key_ids = {
+  cloud_sql = "projects/example-kms/locations/us-central1/keyRings/data/cryptoKeys/cloud-sql"
+  redis     = "projects/example-kms/locations/us-central1/keyRings/data/cryptoKeys/redis"
+  gcs       = "projects/example-kms/locations/us-central1/keyRings/data/cryptoKeys/storage"
+  gke       = "projects/example-kms/locations/us-central1/keyRings/compute/cryptoKeys/gke"
+}
+```
+
+Values must be full CryptoKey resource IDs, not key ring or CryptoKey version
+IDs. Omit a service type to use the module-managed key for that service.
+Cloud SQL, Redis, GKE, and the module's regional GCS buckets require keys in
+the deployment region. GKE covers control-plane encryption and all node boot
+disks, including isolated worker clusters and pools.
+
+For a fresh deployment with all four values supplied, the module creates no
+KMS key ring or CryptoKey. Existing module-managed CryptoKeys are protected
+from automatic destruction; retire a previously managed key only after a
+separate migration and recovery review.
+
 ## Loop Runtime infrastructure
 
 Set `enable_loop_runtime = true` to install isolated workers and persistent TLS
