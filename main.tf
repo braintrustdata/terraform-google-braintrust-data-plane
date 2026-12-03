@@ -175,6 +175,7 @@ module "gke-standard-node-pool" {
   max_unavailable             = each.value.max_unavailable
   enable_secure_boot          = each.value.enable_secure_boot
   enable_integrity_monitoring = each.value.enable_integrity_monitoring
+  local_ssd_count             = each.value.local_ssd_count
 }
 
 module "gke-iam" {

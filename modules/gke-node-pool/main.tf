@@ -11,7 +11,9 @@ locals {
 }
 
 resource "terraform_data" "machine_type" {
-  triggers_replace = var.enable_nested_virtualization || var.raw_local_ssd ? jsonencode([var.machine_type, var.enable_nested_virtualization, var.raw_local_ssd]) : var.machine_type
+  triggers_replace = var.local_ssd_count == null ? (
+    var.enable_nested_virtualization || var.raw_local_ssd ? jsonencode([var.machine_type, var.enable_nested_virtualization, var.raw_local_ssd]) : var.machine_type
+  ) : jsonencode([var.machine_type, var.enable_nested_virtualization, var.raw_local_ssd, var.local_ssd_count])
 }
 
 resource "google_container_node_pool" "this" {
@@ -62,6 +64,13 @@ resource "google_container_node_pool" "this" {
       content {
         # Zero is omitted from the API object. GKE derives the bundled count.
         local_ssd_count = 0
+      }
+    }
+
+    dynamic "ephemeral_storage_local_ssd_config" {
+      for_each = var.local_ssd_count == null ? [] : [var.local_ssd_count]
+      content {
+        local_ssd_count = ephemeral_storage_local_ssd_config.value
       }
     }
 

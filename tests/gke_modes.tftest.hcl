@@ -114,6 +114,74 @@ run "brainstore_requires_a_local_ssd_machine_type" {
   expect_failures = [var.gke_standard_node_pools]
 }
 
+run "brainstore_accepts_n2d_with_an_explicit_local_ssd_count" {
+  command = plan
+
+  variables {
+    gke_cluster_mode = "standard"
+    gke_standard_node_pools = {
+      services = {
+        machine_type         = "c4a-standard-16"
+        total_min_node_count = 2
+        total_max_node_count = 10
+      }
+      brainstore = {
+        machine_type         = "n2d-standard-32"
+        disk_type            = "pd-balanced"
+        local_ssd_count      = 4
+        total_min_node_count = 3
+        total_max_node_count = 10
+      }
+    }
+  }
+}
+
+run "brainstore_rejects_a_missing_explicit_local_ssd_count" {
+  command = plan
+
+  variables {
+    gke_cluster_mode = "standard"
+    gke_standard_node_pools = {
+      services = {
+        machine_type         = "c4a-standard-16"
+        total_min_node_count = 2
+        total_max_node_count = 10
+      }
+      brainstore = {
+        machine_type         = "n2d-standard-32"
+        disk_type            = "pd-balanced"
+        total_min_node_count = 3
+        total_max_node_count = 10
+      }
+    }
+  }
+
+  expect_failures = [var.gke_standard_node_pools]
+}
+
+run "brainstore_rejects_an_explicit_count_for_bundled_local_ssd" {
+  command = plan
+
+  variables {
+    gke_cluster_mode = "standard"
+    gke_standard_node_pools = {
+      services = {
+        machine_type         = "c4a-standard-16"
+        total_min_node_count = 2
+        total_max_node_count = 10
+      }
+      brainstore = {
+        machine_type         = "c4a-standard-48-lssd"
+        local_ssd_count      = 4
+        total_min_node_count = 3
+        total_max_node_count = 10
+      }
+    }
+  }
+
+  expect_failures = [var.gke_standard_node_pools]
+}
+
 run "additional_brainstore_workload_accepts_local_ssd" {
   command = plan
 

@@ -115,10 +115,11 @@ A resource replacement can interrupt workloads.
 
 ### Brainstore Local SSD
 
-The `brainstore` node pool in Standard mode must use a machine type with bundled Local SSD (`lssd` in the machine type name).
-Do not add a Local SSD count input. The count is a fixed property of the machine type.
+The `brainstore` node pool in Standard mode must use Local SSD.
+Bundled Local SSD machine types select a fixed count automatically,
+other machine types require a positive `local_ssd_count`. GKE validates the selected machine type, count, zone, and quota.
 Do not add a table of machine types and Local SSD counts.
-GKE selects the fixed count when it creates the node pool.
+Changing an explicit Local SSD count replaces the node pool.
 The module ignores `node_config[0].ephemeral_storage_local_ssd_config` because GKE populates that block.
 Node auto-upgrade is hardcoded to `true`, because clusters enrolled in a release channel reject node pools that disable it.
 

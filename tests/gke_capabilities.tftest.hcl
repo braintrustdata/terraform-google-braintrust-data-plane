@@ -62,6 +62,33 @@ run "worker_pool_capabilities" {
   }
 }
 
+run "n2d_pool_uses_explicit_ephemeral_local_ssd" {
+  command = plan
+  module { source = "./modules/gke-node-pool" }
+  variables {
+    name                   = "brainstore"
+    project_id             = "braintrust-test"
+    location               = "us-central1"
+    cluster_id             = "primary"
+    service_account_email  = "nodes@braintrust-test.iam.gserviceaccount.com"
+    boot_disk_kms_key      = "key"
+    machine_type           = "n2d-standard-32"
+    disk_type              = "pd-balanced"
+    local_ssd_count        = 4
+    total_min_node_count   = 1
+    total_max_node_count   = 10
+    cluster_node_locations = ["us-central1-a", "us-central1-b"]
+  }
+  assert {
+    condition = (
+      google_container_node_pool.this.node_config[0].machine_type == "n2d-standard-32" &&
+      google_container_node_pool.this.node_config[0].disk_type == "pd-balanced" &&
+      google_container_node_pool.this.node_config[0].ephemeral_storage_local_ssd_config[0].local_ssd_count == 4
+    )
+    error_message = "N2D node pools must explicitly configure Local SSD-backed ephemeral storage."
+  }
+}
+
 run "shared_gke_key_grants" {
   command = apply
   module { source = "./modules/kms" }
