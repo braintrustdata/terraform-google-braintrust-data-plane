@@ -134,7 +134,7 @@ run "loop_removal_deletes_checkpoint_storage" {
   assert {
     condition = (
       google_storage_bucket.sandbox_filesystems[0].force_destroy &&
-      google_storage_bucket.sandbox_filesystems[0].deletion_policy != "ABANDON"
+      google_storage_bucket.sandbox_filesystems[0].deletion_policy == "DELETE"
     )
     error_message = "Loop checkpoint storage must be deleted with its objects when Loop is removed."
   }
