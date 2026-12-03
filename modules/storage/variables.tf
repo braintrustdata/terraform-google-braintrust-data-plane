@@ -27,6 +27,23 @@ variable "sandbox_filesystems_enabled" {
   default     = false
 }
 
+variable "sandbox_filesystems_delete_on_removal" {
+  type        = bool
+  default     = false
+  description = "Delete the checkpoint bucket and its objects when checkpoint storage is removed. False leaves the bucket in place."
+}
+
+variable "sandbox_checkpoint_retention_days" {
+  type        = number
+  description = "Days before sandbox checkpoint objects expire. Shared base-image chunks are retained; an expired checkpoint starts a fresh sandbox."
+  default     = 14
+
+  validation {
+    condition     = var.sandbox_checkpoint_retention_days >= 1 && floor(var.sandbox_checkpoint_retention_days) == var.sandbox_checkpoint_retention_days
+    error_message = "`sandbox_checkpoint_retention_days` must be a whole number of days greater than or equal to 1."
+  }
+}
+
 variable "gcs_uniform_bucket_level_access" {
   type        = bool
   description = "Boolean to enable uniform bucket level access on Braintrust GCS buckets."

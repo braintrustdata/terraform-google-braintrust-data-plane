@@ -56,13 +56,58 @@ run "workers_have_private_gc_managed_storage" {
     condition = (
       !google_storage_bucket.sandbox_filesystems[0].versioning[0].enabled &&
       google_storage_bucket.sandbox_filesystems[0].soft_delete_policy[0].retention_duration_seconds == 0 &&
-      length(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule) == 0 &&
       length(google_storage_bucket.sandbox_filesystems[0].retention_policy) == 0 &&
       !google_storage_bucket.sandbox_filesystems[0].force_destroy &&
       google_storage_bucket.sandbox_filesystems[0].deletion_policy == "ABANDON"
     )
-    error_message = "Checkpoint GC must own deletion independently of general storage settings, and Terraform must retain the bucket."
+    error_message = "Checkpoint storage must ignore general storage settings, and Terraform must retain the bucket."
   }
+  assert {
+    condition = anytrue([
+      for rule in google_storage_bucket.sandbox_filesystems[0].lifecycle_rule :
+      one(rule.action).type == "Delete" && one(rule.condition).age == 14 && one(rule.condition).matches_prefix == tolist(["sandbox-filesystems/sandbox-checkpoints-v1/"])
+    ])
+    error_message = "Only per-sandbox checkpoints may expire, after 14 days by default, so shared base-image chunks are kept."
+  }
+  assert {
+    condition = anytrue([
+      for rule in google_storage_bucket.sandbox_filesystems[0].lifecycle_rule :
+      one(rule.action).type == "AbortIncompleteMultipartUpload" && one(rule.condition).age == 1
+    ])
+    error_message = "Abandoned checkpoint uploads must be cleaned up after one day."
+  }
+  assert {
+    condition     = length(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule) == 2
+    error_message = "General Brainstore lifecycle rules must not apply to checkpoint storage."
+  }
+}
+
+run "checkpoint_retention_is_configurable" {
+  command = apply
+  module { source = "./modules/storage" }
+  variables {
+    sandbox_filesystems_enabled       = true
+    sandbox_checkpoint_retention_days = 30
+    gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+  }
+  assert {
+    condition = anytrue([
+      for rule in google_storage_bucket.sandbox_filesystems[0].lifecycle_rule :
+      one(rule.action).type == "Delete" && one(rule.condition).age == 30
+    ])
+    error_message = "Checkpoint expiry must follow sandbox_checkpoint_retention_days."
+  }
+}
+
+run "rejects_invalid_checkpoint_retention" {
+  command = plan
+  module { source = "./modules/storage" }
+  variables {
+    sandbox_filesystems_enabled       = true
+    sandbox_checkpoint_retention_days = 0
+    gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
 }
 
 run "worker_removal_releases_checkpoint_storage" {
@@ -74,6 +119,24 @@ run "worker_removal_releases_checkpoint_storage" {
   assert {
     condition     = length(google_storage_bucket.sandbox_filesystems) == 0 && output.sandbox_filesystems_bucket_name == null
     error_message = "Worker removal must abandon the checkpoint bucket according to its deletion policy."
+  }
+}
+
+# Turning Loop off must delete its checkpoint bucket and objects, not leave it behind.
+run "loop_removal_deletes_checkpoint_storage" {
+  command = apply
+  module { source = "./modules/storage" }
+  variables {
+    sandbox_filesystems_enabled           = true
+    sandbox_filesystems_delete_on_removal = true
+    gcs_kms_cmek_id                       = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+  }
+  assert {
+    condition = (
+      google_storage_bucket.sandbox_filesystems[0].force_destroy &&
+      google_storage_bucket.sandbox_filesystems[0].deletion_policy == "DELETE"
+    )
+    error_message = "Loop checkpoint storage must be deleted with its objects when Loop is removed."
   }
 }
 

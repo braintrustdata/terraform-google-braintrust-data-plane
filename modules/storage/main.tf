@@ -42,8 +42,8 @@ resource "google_storage_bucket" "sandbox_filesystems" {
   storage_class               = "STANDARD"
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
-  force_destroy               = false
-  deletion_policy             = "ABANDON"
+  force_destroy               = var.sandbox_filesystems_delete_on_removal
+  deletion_policy             = var.sandbox_filesystems_delete_on_removal ? "DELETE" : "ABANDON"
   labels                      = local.common_labels
 
   versioning {
@@ -52,6 +52,26 @@ resource "google_storage_bucket" "sandbox_filesystems" {
 
   soft_delete_policy {
     retention_duration_seconds = 0
+  }
+
+  # Shared base-image chunks live outside this prefix and do not expire.
+  lifecycle_rule {
+    condition {
+      age            = var.sandbox_checkpoint_retention_days
+      matches_prefix = ["sandbox-filesystems/sandbox-checkpoints-v1/"]
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  lifecycle_rule {
+    condition {
+      age = 1
+    }
+    action {
+      type = "AbortIncompleteMultipartUpload"
+    }
   }
 
   dynamic "encryption" {
