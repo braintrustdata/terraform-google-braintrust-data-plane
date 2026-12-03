@@ -299,23 +299,29 @@ The bucket uses Standard storage and disables versioning and soft delete; the
 general Brainstore/API storage lifecycle settings do not apply to it. Checkpoint
 objects expire after `sandbox_checkpoint_retention_days` (14 by default), and
 incomplete uploads are aborted after one day. Shared base-image chunks do not
-expire. A sandbox whose checkpoint has expired starts fresh. Terraform abandons
-the bucket instead of deleting it when isolated workers are removed. Record the
-checkpoint URI before removal and retain its encryption key. Before re-enabling
-workers with existing checkpoints, import the original bucket into Terraform state
-rather than creating a replacement checkpoint store.
+expire. A sandbox whose checkpoint has expired starts fresh. With
+`enable_loop_runtime`, Terraform deletes the bucket and its objects when Loop is
+turned off. Standalone worker configurations abandon the bucket instead; record the
+checkpoint URI before removal and retain its encryption key, and import the original
+bucket before re-enabling workers with existing checkpoints.
 
-Deletion protection defaults to true. The cluster name is
+Deletion protection defaults to false with `enable_loop_runtime` and to true for
+standalone worker configurations. The cluster name is
 `<deployment_name>-gke-isolated-workers`, with a truncated prefix and six-character
 hash when needed for the 40-character limit. Changing it replaces the cluster and
 requires redeploying the worker Helm release.
 
 ## Removing Loop
 
-Set `loop_runtime_options.worker_replicas = 0`, apply and wait for sandboxes to drain.
-Disable the primary runtime and uninstall the drained worker release before setting
-`enable_loop_runtime = false` and applying infrastructure. Cluster deletion protection
-still applies; retain checkpoint storage and its key for recoverable sandboxes.
+Setting `enable_loop_runtime = false` deletes all Loop sandbox infrastructure: the
+worker cluster and its release, networking, DNS, IAM, the installer job, TLS secrets
+and the checkpoint bucket with its objects. Running sandboxes are stopped and cannot
+be recovered. Turn off the primary runtime with the app first. To keep the worker
+cluster, set `gke_isolated_workers.deletion_protection = true`.
+
+Deployments created before this behavior have deletion protection and bucket
+retention recorded in state. Apply once with Loop still enabled to update them,
+then set `enable_loop_runtime = false`.
 
 ## Upgrading to v4.0.0
 

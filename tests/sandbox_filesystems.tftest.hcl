@@ -120,6 +120,23 @@ run "worker_removal_releases_checkpoint_storage" {
   }
 }
 
+# Turning Loop off must delete its checkpoint bucket and objects, not leave it behind.
+run "loop_removal_deletes_checkpoint_storage" {
+  command = apply
+  module { source = "./modules/storage" }
+  variables {
+    sandbox_filesystems_enabled           = true
+    sandbox_filesystems_delete_on_removal = true
+  }
+  assert {
+    condition = (
+      google_storage_bucket.sandbox_filesystems[0].force_destroy &&
+      google_storage_bucket.sandbox_filesystems[0].deletion_policy != "ABANDON"
+    )
+    error_message = "Loop checkpoint storage must be deleted with its objects when Loop is removed."
+  }
+}
+
 run "worker_identity_has_checkpoint_object_access" {
   command = plan
   module { source = "./modules/gke-iam" }

@@ -715,6 +715,34 @@ run "loop_flag_provisions_its_dependencies" {
   }
 }
 
+# enable_loop_runtime = false must be able to delete the worker cluster.
+run "loop_workers_are_removable" {
+  command = plan
+  variables { enable_loop_runtime = true }
+  assert {
+    condition     = !local.isolated_workers.deletion_protection && var.gke_isolated_workers.deletion_protection == null
+    error_message = "Loop worker clusters must default to no deletion protection so turning Loop off removes them."
+  }
+}
+
+run "standalone_workers_keep_deletion_protection" {
+  command = plan
+  variables {
+    gke_isolated_workers = {
+      authorized_cidrs   = ["192.0.2.10/32"]
+      discovery          = { dns_name = "workers-test.isolated.internal", runtime_source_ranges = ["10.20.0.0/20"] }
+      node_cidr          = "10.60.0.0/24"
+      pod_cidr           = "10.64.0.0/18"
+      service_cidr       = "10.65.0.0/22"
+      control_plane_cidr = "10.60.1.0/28"
+    }
+  }
+  assert {
+    condition     = local.isolated_workers.deletion_protection
+    error_message = "Standalone worker clusters must keep deletion protection by default."
+  }
+}
+
 run "loop_worker_overrides_are_optional" {
   command = plan
   variables {

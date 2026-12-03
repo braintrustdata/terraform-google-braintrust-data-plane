@@ -783,7 +783,7 @@ variable "gke_isolated_workers" {
     node_locations         = optional(list(string))
     authorized_cidrs       = optional(list(string), [])
     master_global_access   = optional(bool, false)
-    deletion_protection    = optional(bool, true)
+    deletion_protection    = optional(bool)
     release_channel        = optional(string, "REGULAR")
     maintenance_start_time = optional(string, "08:00")
 
