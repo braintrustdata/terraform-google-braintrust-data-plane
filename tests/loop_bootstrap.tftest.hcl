@@ -218,20 +218,3 @@ run "explicit_retry_executes_the_same_configuration_again" {
     error_message = "Replacing only the execution trigger must retry the same worker configuration with a new token."
   }
 }
-# Draining must rerun the installer in drain mode and stop handing Loop the worker
-# configuration, so the primary runtime cannot target workers being removed.
-run "drain_reruns_the_job_and_turns_loop_off" {
-  command = apply
-  module { source = "./modules/gke-loop-bootstrap" }
-  variables { drain = true }
-  assert {
-    condition = (
-      local.config.drain &&
-      output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision &&
-      output.loop_runtime == null &&
-      yamldecode(output.helm_values_yaml).loopRuntime.enabled == false &&
-      length(google_secret_manager_secret.tls) == 3
-    )
-    error_message = "Draining must rerun the installer, keep TLS and disable Loop in the outputs."
-  }
-}

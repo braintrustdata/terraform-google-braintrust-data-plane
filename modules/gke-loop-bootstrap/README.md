@@ -45,10 +45,6 @@ Cloud SQL Proxy and organization settings remain in your primary Helm values.
 Use `options` for worker image, capacity and Helm overrides, as described in the
 [Loop configuration guide](../../ISOLATED_WORKERS.md#enable-loop).
 
-Set `drain = true` to drain and uninstall the worker release while keeping the
-cluster and TLS; `loop_runtime` then becomes null. Stop Loop from using the
-workers before removing the cluster. See [turning off the workers](../../ISOLATED_WORKERS.md#turning-off-the-workers).
-
 Failed executions block ready outputs. After fixing the cause, retry with
 `terraform apply -replace=module.loop.terraform_data.execution`; the worker
 cluster and TLS remain in place. See [retrying a failed install](../../ISOLATED_WORKERS.md#retrying-a-failed-install).

@@ -1,5 +1,5 @@
 locals {
-  helm_values_yaml = var.drain ? yamlencode({ loopRuntime = { enabled = false } }) : yamlencode({
+  helm_values_yaml = yamlencode({
     loopRuntime = {
       enabled        = true
       image          = { tag = local.config.services_version }
@@ -24,8 +24,8 @@ output "helm_values_yaml" {
 }
 
 output "loop_runtime" {
-  description = "Applied Loop configuration for the GKE app module. Null while the workers are drained."
-  value = var.drain ? null : {
+  description = "Applied Loop configuration for the GKE app module."
+  value = {
     helm_values_yaml        = local.helm_values_yaml
     services_version_pinned = var.options.services_version != null && var.options.services_version != ""
   }

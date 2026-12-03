@@ -239,52 +239,5 @@ class BootstrapTests(unittest.TestCase):
         self.assertNotIn("env", values)
 
 
-    def run_drain(self, drained, helm_results):
-        api, cfg, archive, chart = Mock(), config(), helm_archive(), b"test-worker-chart"
-        cfg.update(drain=True, helm_sha256=hashlib.sha256(archive).hexdigest(), chart_sha256=hashlib.sha256(chart).hexdigest())
-        replicas = 0 if drained else 1
-        api.access_token.return_value = "test-token"
-        api.request.return_value = {"metadata": {"generation": 1}, "spec": {"replicas": replicas},
-                                    "status": {"observedGeneration": 1, "replicas": replicas, "updatedReplicas": replicas, "readyReplicas": replicas}}
-        calls = []
-
-        def helm(args, **kwargs):
-            calls.append(args[1:])
-            code, stderr = helm_results.get(args[1], (0, ""))
-            return subprocess.CompletedProcess(args, code, "", stderr)
-
-        with (tempfile.TemporaryDirectory() as directory,
-              patch.object(bootstrap.urllib.request, "urlopen", side_effect=[io.BytesIO(archive), io.BytesIO(chart)]),
-              patch.object(bootstrap.subprocess, "run", side_effect=helm),
-              patch.object(bootstrap.time, "monotonic", side_effect=[0, 0, 2401]),
-              patch.object(bootstrap.time, "sleep")):
-            try:
-                bootstrap.drain(api, cfg, Path(directory))
-            finally:
-                self.helm_calls = calls
-
-    def test_drain_scales_workers_to_zero_before_uninstalling(self):
-        # Removing the release while workers hold sandboxes would kill them; the drain must finish first.
-        self.run_drain(True, {})
-        self.assertEqual([call[0] for call in self.helm_calls], ["status", "upgrade", "uninstall"])
-        upgrade = self.helm_calls[1]
-        self.assertIn("--reuse-values", upgrade)
-        self.assertEqual(upgrade[upgrade.index("--set") + 1], "replicas=0")
-        self.assertNotIn("--atomic", upgrade)
-
-    def test_drain_keeps_the_release_while_workers_are_busy(self):
-        # Busy workers, or a refusing pre-delete hook, must fail the apply without uninstalling.
-        with self.assertRaisesRegex(RuntimeError, "still draining"):
-            self.run_drain(False, {})
-        self.assertNotIn("uninstall", [call[0] for call in self.helm_calls])
-        with self.assertRaisesRegex(RuntimeError, "still draining"):
-            self.run_drain(True, {"uninstall": (1, 'Error: pre-delete hooks failed: job "sandbox-check-drained" failed')})
-
-    def test_drain_is_a_no_op_without_a_release(self):
-        # Retrying a completed drain must succeed instead of failing on the missing release.
-        self.run_drain(True, {"status": (1, "Error: release: not found")})
-        self.assertEqual([call[0] for call in self.helm_calls], ["status"])
-
-
 if __name__ == "__main__":
     unittest.main()

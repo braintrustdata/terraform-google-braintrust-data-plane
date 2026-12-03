@@ -180,80 +180,11 @@ def wait_for_workers(api, config, deadline):
         time.sleep(5)
 
 
-RELEASE = "sandbox-service"
-DRAINING_ERROR = (
-    "Loop workers are still draining active sandboxes; the release is still installed. Retry the drain later with "
-    "terraform apply -replace on this bootstrap's terraform_data.execution. The sandbox-rollout ConfigMap in the "
-    "{namespace} namespace reports drain progress."
-)
-
-
-def download(url, sha256, label):
-    with urllib.request.urlopen(url, timeout=60) as response:
-        archive = response.read()
-    if hashlib.sha256(archive).hexdigest() != sha256:
-        raise RuntimeError(label + " checksum mismatch")
-    return archive
-
-
-def helm_tools(api, config, directory):
-    archive = download(config["helm_url"], config["helm_sha256"], "Helm binary")
-    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
-        helm = directory / "helm"
-        helm.write_bytes(tar.extractfile("linux-amd64/helm").read())
-        helm.chmod(0o700)
-    chart = directory / "worker-chart.tgz"
-    chart.write_bytes(download(config["chart_url"], config["chart_sha256"], "Worker chart"))
-    kubeconfig = private_file(directory / "kubeconfig.json", json.dumps({
-        "apiVersion": "v1", "kind": "Config", "current-context": "workers",
-        "clusters": [{"name": "workers", "cluster": {"server": config["endpoint"]}}],
-        "users": [{"name": "installer", "user": {"token": api.access_token()}}],
-        "contexts": [{"name": "workers", "context": {"cluster": "workers", "user": "installer", "namespace": config["namespace"]}}],
-    }))
-    return helm, chart, kubeconfig
-
-
-def run_helm(helm, kubeconfig, *args):
-    return subprocess.run([str(helm), *args], env={**os.environ, "KUBECONFIG": kubeconfig}, capture_output=True, text=True)
-
-
-def validate(config):
+def install(api, config, directory):
     if not re.fullmatch(r"[a-zA-Z0-9.-]+", config["hostname"]):
         raise RuntimeError("Invalid worker hostname")
     if not re.fullmatch(r"https://[a-zA-Z0-9.-]+\.gke\.goog", config["endpoint"]):
         raise RuntimeError("Worker bootstrap requires the IAM-authenticated GKE DNS endpoint")
-
-
-def drain(api, config, directory):
-    """Scale workers to zero, then uninstall. The chart's pre-delete hook refuses while workers are busy."""
-    validate(config)
-    namespace = config["namespace"]
-    helm, chart, kubeconfig = helm_tools(api, config, directory)
-    if run_helm(helm, kubeconfig, "status", RELEASE, "--namespace", namespace).returncode:
-        print("Loop workers are not installed", flush=True)
-        return
-    deadline = time.monotonic() + 2400
-    print("Draining Loop workers", flush=True)
-    result = run_helm(helm, kubeconfig, "upgrade", RELEASE, str(chart), "--namespace", namespace,
-                      "--reuse-values", "--set", "replicas=0", "--history-max", "5")
-    if result.returncode:
-        raise RuntimeError(f"Worker drain request failed (exit {result.returncode}); inspect worker rollout events")
-    try:
-        wait_for_workers(api, {**config, "replicas": 0}, deadline)
-    except RuntimeError:
-        raise RuntimeError(DRAINING_ERROR.format(namespace=namespace)) from None
-    print("Uninstalling drained Loop workers", flush=True)
-    result = run_helm(helm, kubeconfig, "uninstall", RELEASE, "--namespace", namespace,
-                      "--wait", "--timeout", f"{max(60, int(deadline - time.monotonic()))}s")
-    if result.returncode:
-        if "check-drained" in result.stderr or "pre-delete" in result.stderr:
-            raise RuntimeError(DRAINING_ERROR.format(namespace=namespace))
-        raise RuntimeError(f"Worker uninstall failed (exit {result.returncode}); inspect Helm hook events")
-    print("Loop workers drained and uninstalled; cluster and TLS retained", flush=True)
-
-
-def install(api, config, directory):
-    validate(config)
     print("Preparing persistent worker TLS", flush=True)
     bundles = tls_bundles(api, config, directory)
     print("Configuring worker namespace and credentials", flush=True)
@@ -269,14 +200,34 @@ def install(api, config, directory):
         license_key = api.read_secret(f"projects/{config['project']}/secrets/{config['license_secret']}")
         if license_key is not None:
             kube_upsert(api, endpoint, namespace, "sandbox-telemetry", {"license-key": license_key.decode()})
-    helm, chart, kubeconfig = helm_tools(api, config, directory)
+    with urllib.request.urlopen(config["helm_url"], timeout=60) as response:
+        archive = response.read()
+    if hashlib.sha256(archive).hexdigest() != config["helm_sha256"]:
+        raise RuntimeError("Helm binary checksum mismatch")
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+        helm = directory / "helm"
+        helm.write_bytes(tar.extractfile("linux-amd64/helm").read())
+        helm.chmod(0o700)
+    with urllib.request.urlopen(config["chart_url"], timeout=60) as response:
+        archive = response.read()
+    if hashlib.sha256(archive).hexdigest() != config["chart_sha256"]:
+        raise RuntimeError("Worker chart checksum mismatch")
+    chart = directory / "worker-chart.tgz"
+    chart.write_bytes(archive)
+    kubeconfig = private_file(directory / "kubeconfig.json", json.dumps({
+        "apiVersion": "v1", "kind": "Config", "current-context": "workers",
+        "clusters": [{"name": "workers", "cluster": {"server": endpoint}}],
+        "users": [{"name": "installer", "user": {"token": api.access_token()}}],
+        "contexts": [{"name": "workers", "context": {"cluster": "workers", "user": "installer", "namespace": namespace}}],
+    }))
     overrides = private_file(directory / "overrides.json", json.dumps(config["overrides"]))
     managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key is not None)))
     print("Installing worker chart and waiting for readiness", flush=True)
     # Filesystem-preserving replacement can spend 30 minutes draining a worker.
     deadline = time.monotonic() + 2400
-    result = run_helm(helm, kubeconfig, "upgrade", "--install", RELEASE, str(chart), "--namespace", namespace,
-                      "--values", overrides, "--values", managed, "--wait", "--atomic", "--timeout", "2400s", "--history-max", "5")
+    result = subprocess.run([str(helm), "upgrade", "--install", "sandbox-service", str(chart), "--namespace", namespace,
+                             "--values", overrides, "--values", managed, "--wait", "--atomic", "--timeout", "2400s", "--history-max", "5"],
+                            env={**os.environ, "KUBECONFIG": kubeconfig}, capture_output=True)
     if result.returncode:
         raise RuntimeError(f"Worker chart installation failed (exit {result.returncode}); inspect worker rollout events")
     wait_for_workers(api, config, deadline)
@@ -287,7 +238,7 @@ def main():
     os.umask(0o077)
     config = json.loads(os.environ["LOOP_BOOTSTRAP_CONFIG"])
     with tempfile.TemporaryDirectory() as path:
-        (drain if config.get("drain") else install)(Api(), config, Path(path))
+        install(Api(), config, Path(path))
 
 
 if __name__ == "__main__":

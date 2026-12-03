@@ -257,7 +257,6 @@ module "gke_loop_bootstrap" {
   deploy_service_account_email = var.loop_runtime_options.installer_service_account_email != null ? var.loop_runtime_options.installer_service_account_email : var.deploy_service_account_email
   workers                      = local.isolated_workers_output
   options                      = var.loop_runtime_options
-  drain                        = !var.enable_sandbox_service
   endpoint                     = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
 }
 

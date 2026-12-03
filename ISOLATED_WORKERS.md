@@ -310,33 +310,12 @@ Deletion protection defaults to true. The cluster name is
 hash when needed for the 40-character limit. Changing it replaces the cluster and
 requires redeploying the worker Helm release.
 
-## Turning off the workers
-
-`enable_sandbox_service` defaults to true. Setting it to false reruns the installer
-in drain mode: it scales the worker release to zero, waits up to 40 minutes for
-active sandboxes to finish, then uninstalls the release. The worker cluster, node
-pools, checkpoint bucket and TLS remain. `loop_runtime` becomes null and
-`loop_runtime_helm_values_yaml` sets `loopRuntime.enabled = false`. Loop cannot
-start new sandboxes once the drain begins.
-
-If sandboxes are still running when the drain times out, the apply fails and the
-release stays installed. Retry later as described in
-[retrying a failed install](#retrying-a-failed-install). Setting the flag back to
-true reinstalls the release with the existing TLS.
-
-To build the worker infrastructure before installing workers, apply with
-`enable_loop_runtime = true` and `enable_sandbox_service = false`, then set
-`enable_sandbox_service = true`.
-
 ## Removing Loop
 
-1. Set `enable_sandbox_service = false` and apply until the drain succeeds.
-2. Apply the app with the new `loop_runtime` output, which turns off the primary runtime.
-3. Set `enable_loop_runtime = false` and apply.
-
-Setting `enable_loop_runtime = false` directly deletes the workers without draining
-them. Cluster deletion protection still applies; retain checkpoint storage and its
-key for recoverable sandboxes.
+Set `loop_runtime_options.worker_replicas = 0`, apply and wait for sandboxes to drain.
+Disable the primary runtime and uninstall the drained worker release before setting
+`enable_loop_runtime = false` and applying infrastructure. Cluster deletion protection
+still applies; retain checkpoint storage and its key for recoverable sandboxes.
 
 ## Upgrading to v4.0.0
 

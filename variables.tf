@@ -737,13 +737,6 @@ variable "enable_loop_runtime" {
   default     = false
 }
 
-variable "enable_sandbox_service" {
-  type        = bool
-  default     = true
-  nullable    = false
-  description = "Run Loop's sandboxes on the isolated workers. False drains and uninstalls the worker release, keeping the worker cluster and TLS, and turns Loop off in the runtime outputs. Set it to false and apply before setting enable_loop_runtime to false. No effect while enable_loop_runtime is false."
-}
-
 variable "deploy_service_account_email" {
   type        = string
   default     = null

@@ -715,25 +715,6 @@ run "loop_flag_provisions_its_dependencies" {
   }
 }
 
-# Turning the sandbox service off must drain through the installer while keeping the
-# worker cluster, so enable_loop_runtime can be removed afterwards without killing sandboxes.
-run "disabling_the_sandbox_service_drains_but_keeps_the_cluster" {
-  command = apply
-  variables {
-    enable_loop_runtime    = true
-    enable_sandbox_service = false
-  }
-  assert {
-    condition = (
-      length(module.gke_isolated_workers_cluster) == 1 &&
-      length(module.gke_loop_bootstrap) == 1 &&
-      output.loop_runtime == null &&
-      yamldecode(output.loop_runtime_helm_values_yaml).loopRuntime.enabled == false
-    )
-    error_message = "enable_sandbox_service = false must keep the workers and installer while turning Loop off."
-  }
-}
-
 run "loop_worker_overrides_are_optional" {
   command = plan
   variables {
