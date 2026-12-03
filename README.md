@@ -17,14 +17,23 @@ outputs are defined in [`outputs.tf`](outputs.tf).
 
 ## Loop Runtime infrastructure
 
-Set `enable_loop_runtime = true` to provision Loop's worker cluster, private
-discovery and workload identity. Worker defaults and isolation are owned by this
-module; `gke_isolated_workers` is only needed for optional overrides.
+Set `enable_loop_runtime = true` to install isolated workers and persistent TLS
+through a Cloud Run job that waits for worker readiness. Pass `loop_runtime` to the
+[GKE app module](https://github.com/braintrustdata/terraform-google-braintrust-gke-app#managed-loop-runtime),
+or use `loop_runtime_helm_values_yaml` with a
+[direct Helm installation](https://github.com/braintrustdata/helm/tree/main/braintrust/examples/gke-loop-runtime).
 
-The new worker control plane uses an IAM-authenticated DNS endpoint and private
-IP access. CI needs `container.clusters.connect` and Kubernetes permissions,
-without a fixed public IP allowlist. The `loop_runtime` output supplies the
-application inputs and provider connection. See [Loop and worker configuration](ISOLATED_WORKERS.md).
+Installer accounts are created automatically, including for human logins.
+Use `loop_runtime_options.installer_service_account_email` to reuse a deployment
+account without changing firewall IAM. See [configuration and lifecycle](ISOLATED_WORKERS.md)
+for worker overrides, client-secret references and removal steps.
+
+This interface ships in v4.0.0 and requires GKE app v3 for app-module consumers;
+follow the [upgrade order](ISOLATED_WORKERS.md#upgrading-to-v400).
+
+For clusters managed by your own Terraform, call the
+[worker bootstrap module](modules/gke-loop-bootstrap) directly to get the same
+Helm values without adopting this module's cluster or network resources.
 
 ## GKE Cluster Modes
 
@@ -96,7 +105,7 @@ brainstore-replacement = {
 ```
 
 The Helm selector `braintrust/workload: brainstore` schedules Brainstore pods on both pools.
-Every pool for the Brainstore workload requires a machine type with bundled Local SSD.
+Every pool for the Brainstore workload requires bundled Local SSD or an explicit Local SSD count.
 Verify quota, pod readiness, and PDB behavior before deleting the source pool.
 The default single writer can restart during replacement without causing an outage.
 
@@ -165,15 +174,23 @@ Verify regional availability for the machine types in use, and set `node_locatio
 
 ### Brainstore Local SSD
 
-The `brainstore` pool must use a machine type with bundled Local SSD. These machine types carry `lssd` in the machine type name.
+The `brainstore` pool must use Local SSD. In Standard mode, the module requires either a bundled Local SSD machine type or `local_ssd_count` for machine types that require Local SSD disks to be selected explicitly.
 
-Examples include `c4a-standard-48-lssd`, `c4-standard-48-lssd`, `c4d-standard-48-lssd`, `c3-standard-44-lssd`, and `c3d-standard-30-lssd`.
+Bundled Local SSD machine types include `lssd` in the name. Examples include `c4a-standard-48-lssd`, `c4-standard-48-lssd`, `c4d-standard-48-lssd`, `c3-standard-44-lssd`, and `c3d-standard-30-lssd`.
 
-The module validates this requirement in Standard mode.
+Machine types that require Local SSD disks to be selected explicitly, such as N2D, must set a positive `local_ssd_count`:
 
-The number of Local SSD disks is a fixed property of the machine type. GKE selects that fixed count when it creates the node pool.
+```hcl
+brainstore = {
+  machine_type         = "n2d-standard-32"
+  disk_type            = "pd-balanced"
+  local_ssd_count      = 4
+  total_min_node_count = 6
+  total_max_node_count = 10
+}
+```
 
-Customers configure only the machine type. The module has no Local SSD count input.
+GKE validates that the selected count is compatible with the machine type and zone.
 
 A single Brainstore writer can have a brief interruption during a node pool replacement.
 

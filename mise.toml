@@ -7,7 +7,7 @@ uv = "latest"
 [tasks]
 lint = ["terraform fmt -recursive", "tflint --recursive"]
 setup = ["pre-commit install", "tflint --init"]
-test = ["terraform test", "terraform -chdir=modules/byoc-bootstrap test", "terraform -chdir=examples/byoc-bootstrap test", "python3 -B -m unittest discover -s modules/byoc-bootstrap/tests -p 'test_*.py' -v"]
+test = ["terraform test", "terraform -chdir=modules/byoc-bootstrap test", "terraform -chdir=examples/byoc-bootstrap test", "python3 -B -m unittest discover -s modules/byoc-bootstrap/tests -p 'test_*.py' -v", "python3 -m unittest discover -s managed-byoc/tests", "python3 -m unittest discover -s modules/gke-loop-bootstrap"]
 precommit = ["pre-commit run --all-files"]
 
 [tasks.validate]

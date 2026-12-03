@@ -18,6 +18,14 @@ mock_provider "google" {
   mock_data "google_project" {
     defaults = { project_id = "braintrust-test", number = "123456789012" }
   }
+  mock_data "google_project_iam_custom_roles" {
+    defaults = {
+      roles = [
+        { name = "projects/braintrust-test/roles/braintrustIsolatedDnsList", deleted = false, stage = "GA" },
+        { name = "projects/braintrust-test/roles/braintrustIsolatedDnsRecords", deleted = false, stage = "GA" },
+      ]
+    }
+  }
   mock_resource "google_container_cluster" {
     defaults = {
       cluster_ipv4_cidr = "10.20.0.0/20"
@@ -27,6 +35,14 @@ mock_provider "google" {
 }
 mock_provider "google-beta" {}
 mock_provider "random" {}
+mock_provider "http" {
+  mock_data "http" {
+    defaults = {
+      status_code   = 200
+      response_body = "{\"conditions\":[{\"type\":\"Completed\",\"state\":\"CONDITION_SUCCEEDED\"}]}"
+    }
+  }
+}
 
 variables { deployment_name = "braintrust" }
 
@@ -46,6 +62,14 @@ run "loop_discovery_sanitizes_deployment_name" {
   command = plan
   # Keep this regression focused on generated worker DNS, independent of primary resource naming.
   override_module { target = module.gke-iam }
+  override_module {
+    target = module.gke_loop_bootstrap
+    outputs = {
+      client_tls_secret = "projects/braintrust-test/secrets/loop-client-tls/versions/latest"
+      services_version  = "v2.24.0"
+      revision          = "test-revision"
+    }
+  }
   override_module {
     target = module.redis
     outputs = {
@@ -71,8 +95,8 @@ run "loop_discovery_sanitizes_deployment_name" {
   }
   assert {
     condition = (
-      output.loop_runtime.workers.discovery.dns_name == "sandbox.foo-bar.internal." &&
-      output.loop_runtime.workers.discovery.endpoint == "https://workers.sandbox.foo-bar.internal:9400"
+      output.gke_isolated_workers.discovery.dns_name == "sandbox.foo-bar.internal." &&
+      output.gke_isolated_workers.discovery.endpoint == "https://workers.sandbox.foo-bar.internal:9400"
     )
     error_message = "Generated discovery zones and worker endpoints must replace deployment-name underscores with hyphens."
   }
@@ -420,6 +444,35 @@ run "supplied_subnet_requires_same_vpc" {
   expect_failures = [data.google_compute_subnetwork.existing]
 }
 
+run "discovery_consumes_bootstrap_roles_without_managing_definitions" {
+  command = plan
+  module { source = "./modules/gke-isolated-workers-network" }
+  variables {
+    network        = "https://www.googleapis.com/compute/v1/projects/braintrust-test/global/networks/primary"
+    primary_subnet = "https://www.googleapis.com/compute/v1/projects/braintrust-test/regions/us-central1/subnetworks/primary"
+    existing_dns_roles = {
+      zone_list = "projects/braintrust-test/roles/bootstrapDnsList"
+      records   = "projects/braintrust-test/roles/bootstrapDnsRecords"
+    }
+    config = {
+      node_cidr          = "10.60.0.0/24"
+      pod_cidr           = "10.64.0.0/18"
+      service_cidr       = "10.65.0.0/22"
+      control_plane_cidr = "10.60.1.0/28"
+      discovery          = { dns_name = "test.isolated.internal", runtime_source_ranges = ["10.20.0.0/20"] }
+    }
+  }
+  assert {
+    condition = (
+      length(data.google_project_iam_custom_roles.isolated_dns) == 0 &&
+      google_project_iam_member.isolated_dns_zone_list[0].role == var.existing_dns_roles.zone_list &&
+      google_dns_managed_zone_iam_member.isolated_external_dns[0].role == var.existing_dns_roles.records &&
+      google_dns_managed_zone_iam_member.isolated_external_dns[0].managed_zone == output.discovery.zone_name
+    )
+    error_message = "Bootstrap-owned roles must only receive the project-list and zone-record grants, without role lifecycle operations."
+  }
+}
+
 run "discovery_uses_private_zone_and_worker_only_ingress" {
   command = apply
   module { source = "./modules/gke-isolated-workers-network" }
@@ -440,8 +493,8 @@ run "discovery_uses_private_zone_and_worker_only_ingress" {
   }
   assert {
     condition = (
-      google_project_iam_custom_role.isolated_dns_zone_list[0].permissions == toset(["dns.managedZones.list"]) &&
-      google_project_iam_custom_role.isolated_dns_records[0].permissions == toset(["dns.changes.create", "dns.resourceRecordSets.create", "dns.resourceRecordSets.delete", "dns.resourceRecordSets.list", "dns.resourceRecordSets.update"]) &&
+      google_project_iam_member.isolated_dns_zone_list[0].role == "projects/braintrust-test/roles/braintrustIsolatedDnsList" &&
+      google_dns_managed_zone_iam_member.isolated_external_dns[0].role == "projects/braintrust-test/roles/braintrustIsolatedDnsRecords" &&
       google_dns_managed_zone_iam_member.isolated_external_dns[0].managed_zone == output.discovery.zone_name
     )
     error_message = "External-dns must use a separate identity with record writes scoped to its discovery zone."
@@ -634,11 +687,16 @@ run "loop_flag_provisions_its_dependencies" {
       output.gke_cluster_mode == "autopilot" &&
       length(module.gke_isolated_workers_pool) == 1 &&
       length(module.gke_isolated_services_pool) == 1 &&
-      output.loop_runtime.service_account == output.loop_runtime_service_account &&
-      output.loop_runtime.workers == output.gke_isolated_workers &&
-      output.loop_runtime.workers.discovery.endpoint == "https://workers.sandbox.braintrust.internal:9400" &&
+      yamldecode(output.loop_runtime.helm_values_yaml).loopRuntime.serviceAccount.googleServiceAccount == output.loop_runtime_service_account &&
+      yamldecode(output.loop_runtime.helm_values_yaml).loopRuntime.sandbox.clientTlsSecret == module.gke_loop_bootstrap[0].client_tls_secret &&
+      yamldecode(output.loop_runtime.helm_values_yaml).loopRuntime.sandbox.dnsUrl == output.gke_isolated_workers.discovery.endpoint &&
+      yamldecode(output.loop_runtime.helm_values_yaml).loopRuntime.sandbox.egressGateway.address == output.gke_isolated_workers.loop_egress.address &&
+      yamldecode(output.loop_runtime.helm_values_yaml).loopRuntime.sandbox.egressGateway.url == output.gke_isolated_workers.loop_egress.url &&
+      yamldecode(output.loop_runtime.helm_values_yaml).loopRuntime.sandbox.egressGateway.sourceRanges == output.gke_isolated_workers.loop_egress.source_ranges &&
+      output.gke_isolated_workers.discovery.endpoint == "https://workers.sandbox.braintrust.internal:9400" &&
       length(module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint) > 0 &&
-      output.loop_runtime.connection.host == "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
+      length(module.gke_loop_bootstrap) == 1 &&
+      !strcontains(output.loop_runtime.helm_values_yaml, "PRIVATE KEY")
     )
     error_message = "Enabling Loop must provision its workers, identity, private discovery and IAM-authenticated application connection without a separate worker configuration."
   }
@@ -677,6 +735,20 @@ run "loop_worker_overrides_are_optional" {
     )
     error_message = "Worker tuning must not require explicit discovery or CI IP configuration."
   }
+}
+
+run "loop_rejects_an_unsupported_dns_identity" {
+  command = plan
+  variables {
+    enable_loop_runtime = true
+    gke_isolated_workers = {
+      discovery = {
+        dns_name                     = "sandbox.example.internal"
+        external_dns_service_account = "custom-dns"
+      }
+    }
+  }
+  expect_failures = [var.gke_isolated_workers]
 }
 
 

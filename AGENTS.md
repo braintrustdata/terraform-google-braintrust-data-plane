@@ -10,6 +10,7 @@ This is a Terraform module that provisions GCP infrastructure for the Braintrust
 │   ├── database/       # Cloud SQL (PostgreSQL)
 │   ├── gke-cluster/    # GKE cluster (Standard or Autopilot)
 │   ├── gke-node-pool/  # User-managed node pools for GKE Standard
+│   ├── gke-loop-bootstrap/ # Isolated worker installation and persistent TLS
 │   ├── gke-iam/        # IAM, Workload Identity, HMAC keys
 │   ├── kms/            # Cloud KMS encryption keys
 │   ├── redis/          # Memorystore (Redis)
@@ -34,7 +35,7 @@ Do not copy Terraform state, `.terraform` directories, or customer values into e
 ### Key architecture concepts
 
 - Define resources in their owning submodules (buckets in `storage`, IAM grants in `gke-iam`); root only wires modules.
-- **Pure infrastructure module.** This module creates VPC, GKE, Cloud SQL, Redis, GCS, and IAM resources. It does not manage application-level configuration (environment variables, image tags, etc.). All application config lives in the Helm chart deployed on top of this infrastructure.
+- This module creates VPC, GKE, Cloud SQL, Redis, GCS, and IAM resources. With `enable_loop_runtime`, it also owns the isolated Loop worker backend: an installer job deploys Sandbox Service and retains its TLS in Secret Manager. Worker image and capacity settings belong to that bootstrap so Terraform and direct Helm consumers use the same installation. The primary Braintrust application release and its configuration remain in the separate app module or Helm deployment.
 - **`deployment_name`** prefixes all resource names and must be unique per deployment in the same GCP project.
 - **Workload Identity** is used to grant GKE pods access to GCP resources. The `gke-iam` module creates GCP service accounts and binds them to Kubernetes service accounts via `roles/iam.workloadIdentityUser`.
 
@@ -114,10 +115,11 @@ A resource replacement can interrupt workloads.
 
 ### Brainstore Local SSD
 
-The `brainstore` node pool in Standard mode must use a machine type with bundled Local SSD (`lssd` in the machine type name).
-Do not add a Local SSD count input. The count is a fixed property of the machine type.
+The `brainstore` node pool in Standard mode must use Local SSD.
+Bundled Local SSD machine types select a fixed count automatically,
+other machine types require a positive `local_ssd_count`. GKE validates the selected machine type, count, zone, and quota.
 Do not add a table of machine types and Local SSD counts.
-GKE selects the fixed count when it creates the node pool.
+Changing an explicit Local SSD count replaces the node pool.
 The module ignores `node_config[0].ephemeral_storage_local_ssd_config` because GKE populates that block.
 Node auto-upgrade is hardcoded to `true`, because clusters enrolled in a release channel reject node pools that disable it.
 

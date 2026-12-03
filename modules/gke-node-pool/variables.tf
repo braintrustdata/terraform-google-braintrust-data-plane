@@ -57,7 +57,23 @@ variable "boot_disk_kms_key" {
 
 variable "machine_type" {
   type        = string
-  description = "Compute Engine machine type for each node. GKE configures the fixed Local SSD count for `-lssd` machine types."
+  description = "Compute Engine machine type for each node. GKE configures the fixed Local SSD count for bundled-SSD machine types."
+}
+
+variable "local_ssd_count" {
+  type        = number
+  description = "Number of Local SSD volumes to configure as GKE ephemeral storage. Null uses no explicit configuration; bundled-SSD machine types configure their fixed count automatically."
+  default     = null
+
+  validation {
+    condition     = var.local_ssd_count == null ? true : var.local_ssd_count >= 1 && floor(var.local_ssd_count) == var.local_ssd_count
+    error_message = "`local_ssd_count` must be null or a positive integer."
+  }
+
+  validation {
+    condition     = !endswith(var.machine_type, "-lssd") || var.local_ssd_count == null
+    error_message = "Bundled Local SSD machine types must not set `local_ssd_count`; GKE derives their fixed count from the machine type."
+  }
 }
 
 variable "image_type" {

@@ -94,6 +94,19 @@ run "create_services_pool" {
   }
 }
 
+run "raw_local_ssd_keeps_existing_trigger_value" {
+  command = plan
+  module { source = "./modules/gke-node-pool" }
+  variables {
+    machine_type  = "c4-standard-4-lssd"
+    raw_local_ssd = true
+  }
+  assert {
+    condition     = terraform_data.machine_type.triggers_replace == jsonencode(["c4-standard-4-lssd", false, true])
+    error_message = "Existing raw-Local-SSD pools must retain their replacement trigger value when no explicit count is configured."
+  }
+}
+
 run "minimum_change_keeps_pool" {
   command = apply
   module { source = "./modules/gke-node-pool" }
@@ -156,5 +169,69 @@ run "disable_nested_virtualization_replaces_pool" {
   assert {
     condition     = google_container_node_pool.this.id != run.enable_nested_virtualization_replaces_pool.id
     error_message = "Removal of nested virtualization must replace the affected pool."
+  }
+}
+
+run "create_n2d_pool_without_explicit_local_ssd" {
+  command = apply
+  module { source = "./modules/gke-node-pool" }
+  variables {
+    machine_type = "n2d-standard-32"
+    disk_type    = "pd-balanced"
+  }
+}
+
+run "adding_local_ssd_count_replaces_pool" {
+  command = apply
+  module { source = "./modules/gke-node-pool" }
+  variables {
+    machine_type    = "n2d-standard-32"
+    disk_type       = "pd-balanced"
+    local_ssd_count = 4
+  }
+  assert {
+    condition     = google_container_node_pool.this.id != run.create_n2d_pool_without_explicit_local_ssd.id
+    error_message = "Adding an explicit Local SSD count must replace the node pool."
+  }
+}
+
+run "unchanged_local_ssd_count_preserves_pool" {
+  command = apply
+  module { source = "./modules/gke-node-pool" }
+  variables {
+    machine_type    = "n2d-standard-32"
+    disk_type       = "pd-balanced"
+    local_ssd_count = 4
+  }
+  assert {
+    condition     = google_container_node_pool.this.id == run.adding_local_ssd_count_replaces_pool.id
+    error_message = "An unchanged explicit Local SSD count must preserve the node pool."
+  }
+}
+
+run "changing_local_ssd_count_replaces_pool" {
+  command = apply
+  module { source = "./modules/gke-node-pool" }
+  variables {
+    machine_type    = "n2d-standard-32"
+    disk_type       = "pd-balanced"
+    local_ssd_count = 8
+  }
+  assert {
+    condition     = google_container_node_pool.this.id != run.unchanged_local_ssd_count_preserves_pool.id
+    error_message = "Changing an explicit Local SSD count must replace the node pool."
+  }
+}
+
+run "removing_local_ssd_count_replaces_pool" {
+  command = apply
+  module { source = "./modules/gke-node-pool" }
+  variables {
+    machine_type = "n2d-standard-32"
+    disk_type    = "pd-balanced"
+  }
+  assert {
+    condition     = google_container_node_pool.this.id != run.changing_local_ssd_count_replaces_pool.id
+    error_message = "Removing an explicit Local SSD count must replace the node pool."
   }
 }

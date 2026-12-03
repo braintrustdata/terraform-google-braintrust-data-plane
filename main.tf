@@ -174,6 +174,7 @@ module "gke-standard-node-pool" {
   max_unavailable             = each.value.max_unavailable
   enable_secure_boot          = each.value.enable_secure_boot
   enable_integrity_monitoring = each.value.enable_integrity_monitoring
+  local_ssd_count             = each.value.local_ssd_count
 }
 
 module "gke-iam" {
@@ -211,6 +212,9 @@ module "gke_isolated_workers_network" {
     var.gke_services_ipv4_cidr_block,
     var.private_service_access_address == null ? null : "${var.private_service_access_address}/${var.private_service_access_prefix_length}",
   ])
+
+  existing_dns_roles           = var.isolated_worker_dns_roles
+  deploy_service_account_email = var.deploy_service_account_email
 }
 
 module "gke_isolated_workers_cluster" {
@@ -240,6 +244,19 @@ module "gke_isolated_workers_cluster" {
   gke_node_network_tags                = [module.gke_isolated_workers_network[0].network_tag]
   gke_kms_cmek_id                      = module.kms.gke_kms_key_id
   gke_maintenance_window               = { day = 1, start_time = local.isolated_workers.maintenance_start_time }
+}
+
+module "gke_loop_bootstrap" {
+  source = "./modules/gke-loop-bootstrap"
+  count  = var.enable_loop_runtime ? 1 : 0
+
+  deployment_name              = var.deployment_name
+  region                       = data.google_client_config.current.region
+  runtime_service_account      = module.gke-iam.loop_runtime_service_account
+  deploy_service_account_email = var.loop_runtime_options.installer_service_account_email != null ? var.loop_runtime_options.installer_service_account_email : var.deploy_service_account_email
+  workers                      = local.isolated_workers_output
+  options                      = var.loop_runtime_options
+  endpoint                     = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
 }
 
 # Initial node counts are per zone, so a one-node minimum needs one zone.
