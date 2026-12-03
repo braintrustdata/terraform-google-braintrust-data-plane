@@ -150,7 +150,7 @@ locals {
     node_service_account          = module.gke_isolated_workers_cluster[0].gke_node_service_account_email
     node_pool_name                = module.gke_isolated_workers_pool[0].name
     node_selector                 = { "braintrust/node-pool" = "isolated-workers" }
-    worker_tolerations            = [{ key = "braintrust.io/sandbox", operator = "Equal", value = "true", effect = "NoSchedule" }]
+    worker_tolerations            = [{ key = "braintrust.dev/sandbox", operator = "Equal", value = "true", effect = "NoSchedule" }]
     services_node_pool_name       = module.gke_isolated_services_pool[0].name
     services_node_selector        = { "braintrust/node-pool" = "services" }
     services_node_service_account = module.gke_isolated_workers_cluster[0].gke_services_node_service_account_email

@@ -158,7 +158,7 @@ run "autopilot_plus_workers" {
     condition = (
       output.gke_isolated_workers.loop_egress.url == "http://loop-egress.workers-test.isolated.internal:4002" &&
       output.gke_isolated_workers.loop_egress.source_ranges == ["10.60.0.0/24", "10.64.0.0/18"] &&
-      output.gke_isolated_workers.worker_tolerations[0].key == "braintrust.io/sandbox"
+      output.gke_isolated_workers.worker_tolerations[0].key == "braintrust.dev/sandbox"
     )
     error_message = "Workers must match the published worker chart and receive the Loop egress endpoint."
   }

@@ -282,7 +282,7 @@ module "gke_isolated_services_pool" {
   cluster_node_locations = module.gke_isolated_workers_cluster[0].gke_node_locations
   network_tags           = [module.gke_isolated_workers_network[0].network_tag]
   # The published Sandbox Service chart schedules its controller and DNS here.
-  labels = { "braintrust.io/workload" = "sandbox-system" }
+  labels = { "braintrust.dev/workload" = "sandbox-system" }
 }
 
 module "gke_isolated_workers_pool" {
@@ -305,9 +305,9 @@ module "gke_isolated_workers_pool" {
   raw_local_ssd                = true
   network_tags                 = [module.gke_isolated_workers_network[0].network_tag, "${module.gke_isolated_workers_network[0].network_tag}-workers"]
   # The published Sandbox Service chart selects and tolerates these.
-  labels = { "nested-virtualization" = "enabled", "braintrust.io/workload" = "sandbox-service" }
+  labels = { "nested-virtualization" = "enabled", "braintrust.dev/workload" = "sandbox-service" }
   taints = [{
-    key    = "braintrust.io/sandbox"
+    key    = "braintrust.dev/sandbox"
     value  = "true"
     effect = "NO_SCHEDULE"
   }]

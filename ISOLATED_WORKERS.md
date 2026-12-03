@@ -112,8 +112,8 @@ The published Sandbox Service chart uses these placement settings:
 
 | Workload | Node selector | Toleration |
 | --- | --- | --- |
-| Controller, external-dns | `braintrust.io/workload: sandbox-system` | None |
-| Workers | `braintrust.io/workload: sandbox-service` | `braintrust.io/sandbox=true:NoSchedule` |
+| Controller, external-dns | `braintrust.dev/workload: sandbox-system` | None |
+| Workers | `braintrust.dev/workload: sandbox-service` | `braintrust.dev/sandbox=true:NoSchedule` |
 
 Require hostname anti-affinity for at most one worker Pod per node and reserve
 resources for GKE system Pods. Keep controller credentials on services nodes;
@@ -314,6 +314,15 @@ Set `loop_runtime_options.worker_replicas = 0`, apply and wait for sandboxes to 
 Disable the primary runtime and uninstall the drained worker release before setting
 `enable_loop_runtime = false` and applying infrastructure. Cluster deletion protection
 still applies; retain checkpoint storage and its key for recoverable sandboxes.
+
+## Upgrading to v5.0.0
+
+The Sandbox Service chart and the isolated node pools now use `braintrust.dev/`
+label, taint and annotation keys instead of `braintrust.io/`. The chart and the
+node pools must change in the same apply. The controller retires workers on nodes
+whose labels no longer match, so drain active sandboxes first: set
+`loop_runtime_options.worker_replicas = 0`, apply and wait for sandboxes to drain,
+then upgrade and restore the replica count. Node pools update in place.
 
 ## Upgrading to v4.0.0
 

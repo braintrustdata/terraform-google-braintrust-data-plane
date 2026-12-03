@@ -47,7 +47,7 @@ run "worker_pool_capabilities" {
     cluster_node_locations       = ["us-central1-a", "us-central1-b"]
     enable_nested_virtualization = true
     raw_local_ssd                = true
-    taints                       = [{ key = "braintrust.io/sandbox", value = "true", effect = "NO_SCHEDULE" }]
+    taints                       = [{ key = "braintrust.dev/sandbox", value = "true", effect = "NO_SCHEDULE" }]
   }
   assert {
     condition = (
