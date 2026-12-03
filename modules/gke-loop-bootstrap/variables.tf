@@ -11,6 +11,12 @@ variable "deploy_service_account_email" {
   }
 }
 variable "runtime_service_account" { type = string }
+variable "drain" {
+  type        = bool
+  default     = false
+  nullable    = false
+  description = "Drain and uninstall the worker release, keeping the cluster and TLS. Stop Loop from using the workers first. False reinstalls it."
+}
 variable "workers" {
   type = object({
     checkpoint_store = string

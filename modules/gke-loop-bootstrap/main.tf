@@ -14,6 +14,7 @@ locals {
   }
   config = {
     project          = data.google_project.current.project_id
+    drain            = var.drain
     endpoint         = var.endpoint
     namespace        = var.workers.discovery.external_dns_namespace
     hostname         = var.workers.discovery.hostname
@@ -154,7 +155,7 @@ data "http" "ready" {
         anytrue([for condition in jsondecode(self.response_body).conditions : condition.type == "Completed" && condition.state == "CONDITION_SUCCEEDED"]),
         false
       )
-      error_message = "Loop worker installation did not succeed. Fix the execution failure, then retry by replacing this bootstrap module's terraform_data.execution resource; see ISOLATED_WORKERS.md."
+      error_message = "The Loop worker installer execution did not succeed. Fix the execution failure, then retry by replacing this bootstrap module's terraform_data.execution resource; see ISOLATED_WORKERS.md."
     }
   }
 }
