@@ -88,6 +88,7 @@ run "checkpoint_retention_is_configurable" {
   variables {
     sandbox_filesystems_enabled       = true
     sandbox_checkpoint_retention_days = 30
+    gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
   }
   assert {
     condition = anytrue([
@@ -104,6 +105,7 @@ run "rejects_invalid_checkpoint_retention" {
   variables {
     sandbox_filesystems_enabled       = true
     sandbox_checkpoint_retention_days = 0
+    gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
   }
   expect_failures = [var.sandbox_checkpoint_retention_days]
 }
@@ -127,6 +129,7 @@ run "loop_removal_deletes_checkpoint_storage" {
   variables {
     sandbox_filesystems_enabled           = true
     sandbox_filesystems_delete_on_removal = true
+    gcs_kms_cmek_id                       = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
   }
   assert {
     condition = (
