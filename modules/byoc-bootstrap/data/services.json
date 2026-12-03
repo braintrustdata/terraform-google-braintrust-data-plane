@@ -10,6 +10,7 @@
   "logging.googleapis.com",
   "monitoring.googleapis.com",
   "redis.googleapis.com",
+  "run.googleapis.com",
   "secretmanager.googleapis.com",
   "servicenetworking.googleapis.com",
   "serviceusage.googleapis.com",

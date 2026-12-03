@@ -225,4 +225,12 @@ variable "license_secrets" {
     )])
     error_message = "License secrets in the data plane project must not use the module-owned -postgres-password suffix."
   }
+
+  validation {
+    condition = alltrue([for secret in var.license_secrets : try(
+      !contains([var.project_id, var.project_number], split("/", secret)[1]) ||
+      !anytrue([for suffix in local.loop_secret_suffixes : endswith(secret, suffix)]), false
+    )])
+    error_message = "License secrets in the data plane project must not use the module-owned Loop TLS suffixes."
+  }
 }

@@ -7,6 +7,9 @@ locals {
     iam            = { permissions = local.deployment_iam_permissions }
     kms            = { permissions = local.deployment_kms_permissions }
     kubernetes     = { permissions = local.deployment_kubernetes_permissions }
+    loop_run       = { permissions = local.deployment_loop_run_permissions }
+    loop_secrets   = { permissions = local.deployment_loop_secrets_permissions }
+    loop_storage   = { permissions = local.deployment_loop_storage_permissions }
     network        = { permissions = local.deployment_network_permissions }
     redis          = { permissions = local.deployment_redis_permissions }
     secret_create  = { permissions = local.deployment_secret_create_permissions }
@@ -363,6 +366,45 @@ locals {
   ]
 }
 
+# Loop installer Cloud Run job lifecycle. The job runs as an account Deployment can act as.
+locals {
+  deployment_loop_run_permissions = [
+    "run.executions.get",
+    "run.executions.list",
+    "run.jobs.create",
+    "run.jobs.delete",
+    "run.jobs.get",
+    "run.jobs.list",
+    "run.jobs.run",
+    "run.jobs.runWithOverrides",
+    "run.jobs.update",
+    "run.operations.get",
+  ]
+}
+
+# Loop worker TLS secrets, including the installer and runtime grants on them. Other secret IAM writes remain excluded.
+locals {
+  deployment_loop_secrets_permissions = [
+    "secretmanager.secrets.delete",
+    "secretmanager.secrets.get",
+    "secretmanager.secrets.getIamPolicy",
+    "secretmanager.secrets.setIamPolicy",
+    "secretmanager.secrets.update",
+    "secretmanager.versions.access",
+    "secretmanager.versions.add",
+    "secretmanager.versions.destroy",
+    "secretmanager.versions.enable",
+    "secretmanager.versions.get",
+  ]
+}
+
+# Loop checkpoint object removal when the bucket is deleted. No object reads or writes.
+locals {
+  deployment_loop_storage_permissions = [
+    "storage.objects.delete",
+  ]
+}
+
 # Private Loop discovery only. Braintrust public endpoint DNS remains separate.
 locals {
   deployment_dns_permissions = [
@@ -393,7 +435,9 @@ locals {
 }
 
 locals {
-  license_secret_pattern = "^projects/([a-z][a-z0-9-]{4,28}[a-z0-9]|[1-9][0-9]*)/secrets/[A-Za-z0-9_-]{1,255}$"
+  loop_secret_suffixes      = ["-tls-seed", "-server-tls", "-client-tls"]
+  loop_checkpoint_bucket_id = "-sandbox-filesystems-"
+  license_secret_pattern    = "^projects/([a-z][a-z0-9-]{4,28}[a-z0-9]|[1-9][0-9]*)/secrets/[A-Za-z0-9_-]{1,255}$"
   bootstrap_storage_key_paths = [
     for name, config in local.storage : config.kms_key == null ? (
       "/locations/${config.kms_location}/keyRings/bt-${local.suffix}-${name}/cryptoKeys/storage"
@@ -420,6 +464,17 @@ locals {
         (resource.type == 'secretmanager.googleapis.com/Secret' && resource.name.endsWith('-postgres-password')) ||
         (resource.type == 'secretmanager.googleapis.com/SecretVersion' && resource.name.extract('projects/${var.project_number}/secrets/{secret}/versions/').endsWith('-postgres-password'))
       EOT
+    }
+    loop_secrets = {
+      title = "module_loop_tls_secrets"
+      expression = join(" || ", flatten([for suffix in local.loop_secret_suffixes : [
+        "(resource.type == 'secretmanager.googleapis.com/Secret' && resource.name.endsWith('${suffix}'))",
+        "(resource.type == 'secretmanager.googleapis.com/SecretVersion' && resource.name.extract('projects/${var.project_number}/secrets/{secret}/versions/').endsWith('${suffix}'))",
+      ]]))
+    }
+    loop_storage = {
+      title      = "module_loop_checkpoint_objects"
+      expression = "resource.type == 'storage.googleapis.com/Object' && resource.name.extract('projects/_/buckets/{bucket}/objects/').contains('${local.loop_checkpoint_bucket_id}')"
     }
   }
   license_secret_projects = {

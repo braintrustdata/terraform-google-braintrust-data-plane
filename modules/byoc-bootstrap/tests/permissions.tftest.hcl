@@ -52,7 +52,8 @@ run "workload_roles_and_grants" {
   assert {
     condition = (
       toset(keys(google_project_iam_custom_role.deployment)) == toset([
-        "iam", "gke", "kubernetes", "network", "sql", "kms", "redis", "storage", "secret_create", "secrets", "dns", "services", "storage_create"
+        "iam", "gke", "kubernetes", "network", "sql", "kms", "redis", "storage", "secret_create", "secrets", "dns", "services", "storage_create",
+        "loop_run", "loop_secrets", "loop_storage"
       ]) &&
       toset(keys(google_project_iam_member.deployment)) == toset(keys(google_project_iam_custom_role.deployment)) &&
       alltrue([for grant in google_project_iam_member.deployment :
@@ -84,7 +85,7 @@ run "workload_roles_and_grants" {
     error_message = "Workload roles must cover the reviewed account recovery, initial SQL, Redis AUTH, private DNS, and network dependencies."
   }
   assert {
-    condition = length(setintersection(toset(flatten([for role in values(google_project_iam_custom_role.deployment) : tolist(role.permissions)])), toset([
+    condition = length(setintersection(toset(flatten([for name, role in google_project_iam_custom_role.deployment : tolist(role.permissions) if !startswith(name, "loop_")])), toset([
       "iam.serviceAccounts.getAccessToken", "iam.serviceAccounts.getOpenIdToken", "iam.serviceAccounts.signBlob", "iam.serviceAccounts.signJwt",
       "iam.serviceAccounts.implicitDelegation", "iam.serviceAccountKeys.create", "iam.serviceAccountKeys.upload",
       "container.clusters.getCredentials", "container.pods.exec", "container.pods.attach", "container.pods.portForward", "container.pods.getLogs",
@@ -141,6 +142,38 @@ run "loop_compatibility_without_interactive_access" {
       "container.pods.evict", "container.statefulSets.getScale", "container.statefulSets.updateScale", "container.endpointSlices.list", "container.leases.update", "container.persistentVolumeClaims.create"
     ] : contains(google_project_iam_custom_role.deployment["kubernetes"].permissions, permission)])
     error_message = "Loop retains related worker lifecycle capabilities without a blanket cluster-admin or interactive grant."
+  }
+  assert {
+    condition = (
+      alltrue([for permission in ["run.jobs.create", "run.jobs.update", "run.jobs.delete", "run.jobs.run", "run.executions.get", "run.operations.get"] :
+        contains(google_project_iam_custom_role.deployment["loop_run"].permissions, permission)
+      ]) &&
+      alltrue([for permission in google_project_iam_custom_role.deployment["loop_run"].permissions : startswith(permission, "run.")]) &&
+      length(google_project_iam_member.deployment["loop_run"].condition) == 0
+    )
+    error_message = "Loop installation requires Cloud Run job lifecycle permissions, limited to the Cloud Run API."
+  }
+  assert {
+    condition = (
+      google_project_iam_member.deployment["loop_secrets"].condition[0].title == "module_loop_tls_secrets" &&
+      alltrue([for suffix in ["-tls-seed", "-server-tls", "-client-tls"] :
+        strcontains(google_project_iam_member.deployment["loop_secrets"].condition[0].expression, suffix)
+      ]) &&
+      strcontains(google_project_iam_member.deployment["loop_secrets"].condition[0].expression, "SecretVersion") &&
+      !strcontains(google_project_iam_member.deployment["loop_secrets"].condition[0].expression, "postgres") &&
+      contains(google_project_iam_custom_role.deployment["loop_secrets"].permissions, "secretmanager.secrets.setIamPolicy") &&
+      contains(google_project_iam_custom_role.deployment["loop_secrets"].permissions, "secretmanager.versions.add")
+    )
+    error_message = "Loop TLS secret administration, including its IAM grants, must be limited to the Loop TLS secret suffixes."
+  }
+  assert {
+    condition = (
+      toset(google_project_iam_custom_role.deployment["loop_storage"].permissions) == toset(["storage.objects.delete"]) &&
+      google_project_iam_member.deployment["loop_storage"].condition[0].title == "module_loop_checkpoint_objects" &&
+      strcontains(google_project_iam_member.deployment["loop_storage"].condition[0].expression, "storage.googleapis.com/Object") &&
+      strcontains(google_project_iam_member.deployment["loop_storage"].condition[0].expression, "-sandbox-filesystems-")
+    )
+    error_message = "Loop checkpoint removal permits object deletion only within the Loop checkpoint bucket, without object reads or writes."
   }
 }
 
@@ -225,6 +258,12 @@ run "diagnostics_opt_out_keeps_workload_boundary" {
 run "reject_license_version" {
   command = plan
   variables { license_secrets = ["projects/customer-project/secrets/license/versions/latest"] }
+  expect_failures = [var.license_secrets]
+}
+
+run "reject_license_in_loop_tls_namespace" {
+  command = plan
+  variables { license_secrets = ["projects/123456789012/secrets/braintrust-server-tls"] }
   expect_failures = [var.license_secrets]
 }
 
