@@ -110,11 +110,10 @@ variable "postgres_enable_seqscan" {
   default     = false
 }
 
-variable "postgres_database_flags" {
-  type        = map(string)
-  description = "Additional or overriding Cloud SQL database flags, keyed by flag name. Values use the flag's Cloud SQL units. Some flags restart the instance when changed."
-  default     = {}
-  nullable    = false
+variable "postgres_max_wal_size" {
+  type        = number
+  description = "Cloud SQL max_wal_size flag, in MB. Null leaves the flag unset and keeps the Cloud SQL default."
+  default     = null
 }
 
 variable "postgres_backup_start_time" {
