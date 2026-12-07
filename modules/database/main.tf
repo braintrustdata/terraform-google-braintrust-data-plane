@@ -6,6 +6,16 @@ locals {
   })
   postgres_username = "postgres"
   postgres_password = random_password.postgres_password.result
+
+  postgres_database_flags = merge({
+    # Braintrust will create a high number of connections to the database. Setting this to an extremely high amount of connections as changing this requires a DB restart.
+    "max_connections"               = tostring(var.postgres_max_connections)
+    "cloudsql.enable_pg_cron"       = "on"
+    "cloudsql.enable_pg_hint_plan"  = "on"
+    "random_page_cost"              = "1"
+    "cloudsql.enable_index_advisor" = "on"
+    "enable_seqscan"                = var.postgres_enable_seqscan ? "on" : "off"
+  }, var.postgres_database_flags)
 }
 
 #----------------------------------------------------------------------------------------------
@@ -63,35 +73,12 @@ resource "google_sql_database_instance" "braintrust" {
     disk_autoresize                  = true
     disk_autoresize_limit            = 0
 
-    # Braintrust will create a high number of connections to the database. Setting this to an extremely high amount of connections as changing this requires a DB restart.
-    database_flags {
-      name  = "max_connections"
-      value = tostring(var.postgres_max_connections)
-    }
-
-    database_flags {
-      name  = "cloudsql.enable_pg_cron"
-      value = "on"
-    }
-
-    database_flags {
-      name  = "cloudsql.enable_pg_hint_plan"
-      value = "on"
-    }
-
-    database_flags {
-      name  = "random_page_cost"
-      value = "1"
-    }
-
-    database_flags {
-      name  = "cloudsql.enable_index_advisor"
-      value = "on"
-    }
-
-    database_flags {
-      name  = "enable_seqscan"
-      value = var.postgres_enable_seqscan ? "on" : "off"
+    dynamic "database_flags" {
+      for_each = local.postgres_database_flags
+      content {
+        name  = database_flags.key
+        value = database_flags.value
+      }
     }
 
     ip_configuration {

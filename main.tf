@@ -76,6 +76,7 @@ module "database" {
   postgres_disk_size                   = var.postgres_disk_size
   postgres_max_connections             = var.postgres_max_connections
   postgres_enable_seqscan              = var.postgres_enable_seqscan
+  postgres_database_flags              = var.postgres_database_flags
   postgres_backup_start_time           = var.postgres_backup_start_time
   postgres_maintenance_window          = var.postgres_maintenance_window
   postgres_deletion_protection         = var.postgres_deletion_protection
