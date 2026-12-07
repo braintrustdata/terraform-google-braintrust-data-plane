@@ -95,10 +95,7 @@ module "braintrust-data-plane" {
   # postgres_machine_type = "db-perf-optimized-N-8"
   # postgres_availability_type = "REGIONAL"
   # postgres_disk_size = 1000
-  # Additional or overriding Cloud SQL database flags, in Cloud SQL units.
-  # postgres_database_flags = {
-  #   max_wal_size = "16384"
-  # }
+  # postgres_max_wal_size = 16384
   # Does this auto expand? how do we handle that?
   # How do we control disk perf IOPS/etc
 
