@@ -110,6 +110,13 @@ variable "postgres_enable_seqscan" {
   default     = false
 }
 
+variable "postgres_database_flags" {
+  type        = map(string)
+  description = "Additional or overriding Cloud SQL database flags, keyed by flag name. Values use the flag's Cloud SQL units. Some flags restart the instance when changed."
+  default     = {}
+  nullable    = false
+}
+
 variable "postgres_backup_start_time" {
   type        = string
   description = "HH:MM time format indicating when daily automatic backups of Cloud SQL for PostgreSQL should run. Defaults to 12 AM (midnight) UTC."
