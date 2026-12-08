@@ -1,4 +1,10 @@
-mock_provider "google" {}
+mock_provider "google" {
+  mock_resource "google_kms_crypto_key" {
+    defaults = {
+      id = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/braintrust"
+    }
+  }
+}
 mock_provider "google-beta" {}
 mock_provider "random" {}
 
@@ -90,7 +96,7 @@ run "n2d_pool_uses_explicit_ephemeral_local_ssd" {
 }
 
 run "shared_gke_key_grants" {
-  command = apply
+  command = plan
   module { source = "./modules/kms" }
   variables {
     grant_gke_access = true

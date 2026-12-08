@@ -44,7 +44,17 @@ mock_provider "http" {
   }
 }
 
-variables { deployment_name = "braintrust" }
+variables {
+  deployment_name = "braintrust"
+  # These apply tests do not exercise managed KMS. Supply mock external keys so
+  # Terraform test does not create a CryptoKey protected by prevent_destroy.
+  kms_key_ids = {
+    cloud_sql = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/cloud-sql"
+    redis     = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/redis"
+    gcs       = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+    gke       = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/gke"
+  }
+}
 
 run "disabled_by_default" {
   command = plan
