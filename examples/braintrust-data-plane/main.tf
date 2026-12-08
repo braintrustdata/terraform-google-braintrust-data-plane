@@ -74,6 +74,7 @@ module "braintrust-data-plane" {
   # postgres_availability_type = "REGIONAL"
   # postgres_disk_size = 1000
   # postgres_max_connections = 8000
+  # postgres_max_wal_size = 16384
   # Optional Hyperdisk performance values when using C4A or C4 machine types. Null uses Cloud SQL defaults.
   # postgres_disk_provisioned_iops       = 12000
   # postgres_disk_provisioned_throughput = 500

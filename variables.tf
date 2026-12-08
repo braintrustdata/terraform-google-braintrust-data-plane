@@ -267,6 +267,12 @@ variable "postgres_enable_seqscan" {
   default     = false
 }
 
+variable "postgres_max_wal_size" {
+  type        = number
+  description = "Cloud SQL max_wal_size flag, in MB. Null leaves the flag unset and keeps the Cloud SQL default."
+  default     = null
+}
+
 variable "postgres_backup_start_time" {
   type        = string
   description = "HH:MM time format indicating when daily automatic backups of Cloud SQL for PostgreSQL should run. Defaults to 12 AM (midnight) UTC."
