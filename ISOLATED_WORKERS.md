@@ -53,7 +53,10 @@ primary chart's `loopRuntime.image.tag`, apply infrastructure, then the app.
 This sets the worker and runtime version without requiring a new data-plane
 module release. The worker chart has a separate pinned URL and checksum; an image
 override does not change that chart. Defaults in `VERSIONS.json` are updated with
-data-plane releases, not automatically with every primary chart release.
+data-plane releases, not automatically with every primary chart release. The
+default bundle also supplies the matching guest image and prewarms the default
+sandbox size. Deliberate pins to a different services version keep the guest
+image from your primary Helm values and can set their own `prewarmTemplates`.
 `brainstore_license_secret_name` defaults to `brainstore-license-key`; set it to an
 empty string to omit worker telemetry license lookup.
 

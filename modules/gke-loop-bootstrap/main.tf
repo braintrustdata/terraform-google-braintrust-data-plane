@@ -6,6 +6,7 @@ data "google_project" "current" {
 locals {
   name                      = "${substr(replace(var.deployment_name, "_", "-"), 0, 14)}-${substr(sha256(var.deployment_name), 0, 6)}-loop"
   versions                  = jsondecode(file("${path.module}/VERSIONS.json"))
+  services_version          = coalesce(var.options.services_version, local.versions.services_version)
   installer_service_account = var.deploy_service_account_email != null ? var.deploy_service_account_email : google_service_account.installer[0].email
   secret_ids = {
     seed   = "${local.name}-tls-seed"
@@ -19,7 +20,8 @@ locals {
     hostname         = var.workers.discovery.hostname
     checkpoint_store = var.workers.checkpoint_store
     dns_args         = var.workers.discovery.external_dns_extra_args
-    services_version = coalesce(var.options.services_version, local.versions.services_version)
+    services_version = local.services_version
+    sandbox_image    = local.services_version == local.versions.services_version ? local.versions.sandbox_image : null
     replicas         = var.options.worker_replicas
     overrides        = jsondecode(var.options.worker_helm_values == "" ? "{}" : jsonencode(yamldecode(var.options.worker_helm_values)))
     license_secret   = var.options.brainstore_license_secret_name

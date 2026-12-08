@@ -44,6 +44,8 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       output.client_tls_secret == "projects/test-project/secrets/runtime-client-tls/versions/latest" &&
       !issensitive(output.client_tls_secret) &&
       output.services_version == jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).services_version &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image == local.config.sandbox_image &&
+      local.config.sandbox_image == jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).sandbox_image &&
       startswith(google_cloud_run_v2_job.install.run_execution_token, "r") &&
       length(google_service_account.installer) == 1 &&
       google_cloud_run_v2_job.install.template[0].template[0].service_account == google_service_account.installer[0].email

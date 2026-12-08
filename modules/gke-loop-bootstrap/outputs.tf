@@ -4,7 +4,7 @@ locals {
       enabled        = true
       image          = { tag = local.config.services_version }
       serviceAccount = { googleServiceAccount = var.runtime_service_account }
-      sandbox = {
+      sandbox = merge({
         dnsUrl = var.workers.discovery.endpoint
         egressGateway = {
           address      = var.workers.loop_egress.address
@@ -12,7 +12,7 @@ locals {
           sourceRanges = var.workers.loop_egress.source_ranges
         }
         clientTlsSecret = "${google_secret_manager_secret.tls["client"].id}/versions/latest"
-      }
+      }, local.config.sandbox_image == null ? {} : { image = local.config.sandbox_image })
     }
   })
 }
@@ -38,7 +38,7 @@ output "client_tls_secret" {
   depends_on  = [data.http.ready]
 }
 output "services_version" {
-  value      = coalesce(var.options.services_version, local.versions.services_version)
+  value      = local.services_version
   depends_on = [data.http.ready]
 }
 output "revision" {
