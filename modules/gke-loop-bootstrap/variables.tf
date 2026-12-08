@@ -34,11 +34,12 @@ variable "workers" {
 }
 variable "options" {
   type = object({
-    services_version               = optional(string)
-    worker_replicas                = optional(number, 1)
-    worker_helm_values             = optional(string, "")
-    brainstore_license_secret_name = optional(string, "brainstore-license-key")
-    control_plane_telemetry        = optional(string, "status,metrics,usage")
+    services_version                  = optional(string)
+    worker_replicas                   = optional(number, 1)
+    worker_helm_values                = optional(string, "")
+    brainstore_license_secret_name    = optional(string, "brainstore-license-key")
+    brainstore_license_secret_version = optional(string, "latest")
+    control_plane_telemetry           = optional(string, "status,metrics,usage")
   })
   default  = {}
   nullable = false
