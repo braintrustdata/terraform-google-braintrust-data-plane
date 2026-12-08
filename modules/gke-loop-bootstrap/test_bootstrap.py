@@ -51,7 +51,7 @@ def config():
         "secrets": {key: "projects/test-project/secrets/" + key for key in ("seed", "server", "client")},
         "replicas": 1, "services_version": "v2.24.0", "dns_args": ["--google-project=test-project"],
         "overrides": {"env": [{"name": "CUSTOM_SETTING", "value": "custom"}]},
-        "license_secret": "license", "telemetry": "status,logs", "helm_url": "https://get.helm.sh/test.tgz",
+        "license_secret": "license", "license_version": "latest", "telemetry": "status,logs", "helm_url": "https://get.helm.sh/test.tgz",
         "helm_sha256": "", "chart_url": "https://charts.example/worker.tgz", "chart_sha256": "",
     }
 
@@ -227,12 +227,21 @@ class BootstrapTests(unittest.TestCase):
                 bootstrap.install(FakeApi(), cfg, Path(directory))
         run.assert_not_called()
 
+    def test_license_only_rotation_changes_the_worker_revision(self):
+        cfg = config()
+        bundles = {key: {"cert": key} for key in ("server", "client")}
+        before = bootstrap.worker_values(cfg, bundles, b"old-license")
+        self.assertEqual(bootstrap.worker_values(cfg, bundles, b"old-license"), before)
+        rotated = bootstrap.worker_values(cfg, bundles, b"new-license")
+        self.assertNotEqual(rotated.pop("tlsRevision"), before.pop("tlsRevision"))
+        self.assertEqual(rotated, before)
+
     def test_caller_overrides_cannot_change_managed_capacity_or_image(self):
         cfg = config()
         cfg["replicas"] = 0
         cfg["overrides"].update(image="stale", replicas=10)
         bundles = {key: {"cert": key} for key in ("server", "client")}
-        values = bootstrap.worker_values(cfg, bundles, False)
+        values = bootstrap.worker_values(cfg, bundles, None)
         self.assertEqual(values["replicas"], 0)
         self.assertEqual(values["image"], "public.ecr.aws/braintrust/sandbox-service:v2.24.0")
         self.assertEqual(values["checkpointStore"], cfg["checkpoint_store"])

@@ -146,15 +146,17 @@ def kube_upsert(api, endpoint, namespace, name, data):
         api.request(f"{endpoint}/api/v1/namespaces/{namespace}/secrets", "POST", body)
 
 
-def worker_values(config, bundles, licensed):
-    revision = hashlib.sha256((bundles["server"]["cert"] + bundles["client"]["cert"]).encode()).hexdigest()
+def worker_values(config, bundles, license_key):
+    revision = hashlib.sha256((bundles["server"]["cert"] + bundles["client"]["cert"]).encode())
+    if license_key is not None:
+        revision.update(hashlib.sha256(license_key).digest())
     values = {
         "hostname": config["hostname"], "image": "public.ecr.aws/braintrust/sandbox-service:" + config["services_version"],
-        "replicas": config["replicas"], "gitResources": True, "nodePrep": {"enabled": True}, "tlsRevision": revision,
+        "replicas": config["replicas"], "gitResources": True, "nodePrep": {"enabled": True}, "tlsRevision": revision.hexdigest(),
         "externalDns": {"enabled": True, "provider": "google", "extraArgs": config["dns_args"]},
         "filesystemRetention": True, "checkpointStore": config["checkpoint_store"],
     }
-    if licensed:
+    if license_key is not None:
         managed = ("BRAINSTORE_LICENSE_KEY", "BRAINSTORE_CONTROL_PLANE_TELEMETRY", "BRAINTRUST_ENV")
         values["env"] = [item for item in config["overrides"].get("env") or [] if item["name"] not in managed] + [
             {"name": managed[0], "valueFrom": {"secretKeyRef": {"name": "sandbox-telemetry", "key": "license-key"}}},
@@ -197,7 +199,11 @@ def install(api, config, directory):
     kube_upsert(api, endpoint, namespace, "sandbox-tls", {"cert.pem": server["cert"], "key.pem": server["key"], "ca_cert.pem": server["ca_cert"]})
     license_key = None
     if config["license_secret"]:
-        license_key = api.read_secret(f"projects/{config['project']}/secrets/{config['license_secret']}")
+        secret_name = f"projects/{config['project']}/secrets/{config['license_secret']}"
+        version = config["license_version"]
+        license_key = api.read_secret(secret_name, version)
+        if license_key is None and version != "latest":
+            raise RuntimeError("The configured Brainstore license secret version is unavailable")
         if license_key is not None:
             kube_upsert(api, endpoint, namespace, "sandbox-telemetry", {"license-key": license_key.decode()})
     with urllib.request.urlopen(config["helm_url"], timeout=60) as response:
@@ -221,7 +227,7 @@ def install(api, config, directory):
         "contexts": [{"name": "workers", "context": {"cluster": "workers", "user": "installer", "namespace": namespace}}],
     }))
     overrides = private_file(directory / "overrides.json", json.dumps(config["overrides"]))
-    managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key is not None)))
+    managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key)))
     print("Installing worker chart and waiting for readiness", flush=True)
     # Filesystem-preserving replacement can spend 30 minutes draining a worker.
     deadline = time.monotonic() + 2400
