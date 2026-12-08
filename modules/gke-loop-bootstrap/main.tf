@@ -6,7 +6,6 @@ data "google_project" "current" {
 locals {
   name                      = "${substr(replace(var.deployment_name, "_", "-"), 0, 14)}-${substr(sha256(var.deployment_name), 0, 6)}-loop"
   versions                  = jsondecode(file("${path.module}/VERSIONS.json"))
-  services_version          = coalesce(var.options.services_version, local.versions.services_version)
   installer_service_account = var.deploy_service_account_email != null ? var.deploy_service_account_email : google_service_account.installer[0].email
   secret_ids = {
     seed   = "${local.name}-tls-seed"
@@ -22,7 +21,8 @@ locals {
     node_pool_name   = var.workers.node_pool_name
     dns_args         = var.workers.discovery.external_dns_extra_args
     services_version = local.services_version
-    sandbox_image    = local.services_version == local.versions.services_version ? local.versions.sandbox_image : null
+    worker_image     = local.custom_images ? "public.ecr.aws/braintrust/sandbox-service:${local.services_version}" : local.worker_image
+    sandbox_image    = local.custom_images ? null : local.sandbox_image
     replicas         = var.options.worker_replicas
     overrides        = jsondecode(var.options.worker_helm_values == "" ? "{}" : jsonencode(yamldecode(var.options.worker_helm_values)))
     license_secret   = var.options.brainstore_license_secret_name
@@ -30,8 +30,8 @@ locals {
     secrets          = { for kind, secret in google_secret_manager_secret.tls : kind => secret.id }
     helm_url         = local.versions.helm_url
     helm_sha256      = local.versions.helm_sha256
-    chart_url        = local.versions.chart_url
-    chart_sha256     = local.versions.chart_sha256
+    chart_url        = local.worker_chart
+    chart_sha256     = local.chart_sha256
   }
   command  = ["python3"]
   revision = substr(sha256(jsonencode({ config = local.config, script = filesha256("${path.module}/bootstrap.py"), image = local.versions.image, command = local.command, service_account = local.installer_service_account })), 0, 20)
@@ -99,6 +99,16 @@ resource "google_project_iam_member" "license" {
 
 resource "terraform_data" "execution" {
   triggers_replace = local.revision
+
+  lifecycle {
+    precondition {
+      condition = local.chart_sha256 != "" && (
+        can(regex("^public[.]ecr[.]aws/braintrust/sandbox-service([:@])[^ /]+$", local.worker_image)) &&
+        can(regex("^public[.]ecr[.]aws/braintrust/codex-runtime@sha256:[0-9a-f]{64}$", local.sandbox_image))
+      )
+      error_message = "The selected services release must publish the Sandbox Service chart and image and an immutable sandbox guest image."
+    }
+  }
 }
 
 resource "google_cloud_run_v2_job" "install" {

@@ -149,7 +149,7 @@ def kube_upsert(api, endpoint, namespace, name, data):
 def worker_values(config, bundles, licensed):
     revision = hashlib.sha256((bundles["server"]["cert"] + bundles["client"]["cert"]).encode()).hexdigest()
     values = {
-        "hostname": config["hostname"], "image": "public.ecr.aws/braintrust/sandbox-service:" + config["services_version"],
+        "hostname": config["hostname"], "image": config["worker_image"],
         "replicas": config["replicas"], "gitResources": True, "nodePrep": {"enabled": True}, "tlsRevision": revision,
         "externalDns": {"enabled": True, "provider": "google", "extraArgs": config["dns_args"]},
         "filesystemRetention": True, "checkpointStore": config["checkpoint_store"],
