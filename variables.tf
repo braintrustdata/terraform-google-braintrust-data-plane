@@ -725,6 +725,12 @@ variable "enable_loop_runtime" {
   default     = false
 }
 
+variable "enable_loop_runtime_ca_key" {
+  type        = bool
+  default     = false
+  description = "Provision a dedicated Cloud KMS key for Loop sandbox CAs. Keep this enabled for as long as any checkpoints that use the key can be restored."
+}
+
 variable "deploy_service_account_email" {
   type        = string
   default     = null
