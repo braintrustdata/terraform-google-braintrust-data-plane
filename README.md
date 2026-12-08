@@ -7,6 +7,43 @@ This module is used to create the VPC, Databases, Redis, Storage, IAM, and assoc
 Module input variables are defined in [`variables.tf`](variables.tf) and
 outputs are defined in [`outputs.tf`](outputs.tf).
 
+## Existing Cloud KMS keys
+
+By default, the module creates one regional Cloud KMS CryptoKey and uses it for
+Cloud SQL, Redis, GCS, and GKE. For a new deployment that must use
+caller-managed keys, provide all four keys by service type:
+
+```hcl
+kms_key_ids = {
+  cloud_sql = "projects/example-kms/locations/us-central1/keyRings/data/cryptoKeys/cloud-sql"
+  redis     = "projects/example-kms/locations/us-central1/keyRings/data/cryptoKeys/redis"
+  gcs       = "projects/example-kms/locations/us-central1/keyRings/data/cryptoKeys/storage"
+  gke       = "projects/example-kms/locations/us-central1/keyRings/compute/cryptoKeys/gke"
+}
+```
+
+Values must be full CryptoKey resource IDs, not key ring or CryptoKey version
+IDs. Partial key configuration is not supported.
+Cloud SQL, Redis, GKE, and the module's regional GCS buckets require keys in
+the deployment region. GKE covers control-plane encryption and all node boot
+disks, including isolated worker clusters and pools.
+
+In external-key mode, the module creates no KMS key ring or CryptoKey. Do not
+change KMS mode or key IDs after deployment. Changing to a different CryptoKey
+requires a separate service-specific migration that retains old-key access,
+migrates or re-encrypts data where supported, and validates recovery before an
+old key is retired.
+
+For a supplied key, the key owner must grant
+`roles/cloudkms.cryptoKeyEncrypterDecrypter` before applying. The module does
+not change IAM on supplied keys. Grant the role to
+`service-<project-number>@gcp-sa-cloud-sql.iam.gserviceaccount.com`,
+`service-<project-number>@cloud-redis.iam.gserviceaccount.com`,
+`service-<project-number>@gs-project-accounts.iam.gserviceaccount.com`, and,
+for GKE, both
+`service-<project-number>@container-engine-robot.iam.gserviceaccount.com` and
+`service-<project-number>@compute-system.iam.gserviceaccount.com`.
+
 ## Loop Runtime infrastructure
 
 Set `enable_loop_runtime = true` to install isolated workers and persistent TLS
