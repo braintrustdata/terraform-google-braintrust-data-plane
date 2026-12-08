@@ -154,6 +154,8 @@ def worker_values(config, bundles, licensed):
         "externalDns": {"enabled": True, "provider": "google", "extraArgs": config["dns_args"]},
         "filesystemRetention": True, "checkpointStore": config["checkpoint_store"],
     }
+    if config["worker_node_reader"]:
+        values["workerNodeReaderUser"] = config["worker_node_reader"]
     if config["sandbox_image"] and "prewarmTemplates" not in config["overrides"]:
         values["prewarmTemplates"] = [{
             "image": config["sandbox_image"],

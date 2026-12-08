@@ -14,23 +14,24 @@ locals {
     client = "${split("@", var.runtime_service_account)[0]}-client-tls"
   }
   config = {
-    project          = data.google_project.current.project_id
-    endpoint         = var.endpoint
-    namespace        = var.workers.discovery.external_dns_namespace
-    hostname         = var.workers.discovery.hostname
-    checkpoint_store = var.workers.checkpoint_store
-    dns_args         = var.workers.discovery.external_dns_extra_args
-    services_version = local.services_version
-    sandbox_image    = local.services_version == local.versions.services_version ? local.versions.sandbox_image : null
-    replicas         = var.options.worker_replicas
-    overrides        = jsondecode(var.options.worker_helm_values == "" ? "{}" : jsonencode(yamldecode(var.options.worker_helm_values)))
-    license_secret   = var.options.brainstore_license_secret_name
-    telemetry        = var.options.control_plane_telemetry
-    secrets          = { for kind, secret in google_secret_manager_secret.tls : kind => secret.id }
-    helm_url         = local.versions.helm_url
-    helm_sha256      = local.versions.helm_sha256
-    chart_url        = local.versions.chart_url
-    chart_sha256     = local.versions.chart_sha256
+    project            = data.google_project.current.project_id
+    endpoint           = var.endpoint
+    namespace          = var.workers.discovery.external_dns_namespace
+    hostname           = var.workers.discovery.hostname
+    worker_node_reader = var.options.worker_node_recovery ? var.runtime_service_account : null
+    checkpoint_store   = var.workers.checkpoint_store
+    dns_args           = var.workers.discovery.external_dns_extra_args
+    services_version   = local.services_version
+    sandbox_image      = local.services_version == local.versions.services_version ? local.versions.sandbox_image : null
+    replicas           = var.options.worker_replicas
+    overrides          = jsondecode(var.options.worker_helm_values == "" ? "{}" : jsonencode(yamldecode(var.options.worker_helm_values)))
+    license_secret     = var.options.brainstore_license_secret_name
+    telemetry          = var.options.control_plane_telemetry
+    secrets            = { for kind, secret in google_secret_manager_secret.tls : kind => secret.id }
+    helm_url           = local.versions.helm_url
+    helm_sha256        = local.versions.helm_sha256
+    chart_url          = local.versions.chart_url
+    chart_sha256       = local.versions.chart_sha256
   }
   command  = ["python3"]
   revision = substr(sha256(jsonencode({ config = local.config, script = filesha256("${path.module}/bootstrap.py"), image = local.versions.image, command = local.command, service_account = local.installer_service_account })), 0, 20)
@@ -96,6 +97,13 @@ resource "google_project_iam_member" "license" {
   }
 }
 
+resource "google_project_iam_member" "worker_node_reader" {
+  count   = var.options.worker_node_recovery ? 1 : 0
+  project = data.google_project.current.project_id
+  role    = "roles/container.clusterViewer"
+  member  = "serviceAccount:${var.runtime_service_account}"
+}
+
 resource "terraform_data" "execution" {
   triggers_replace = local.revision
 }
@@ -133,6 +141,7 @@ resource "google_cloud_run_v2_job" "install" {
     google_project_service.bootstrap,
     google_project_iam_member.installer_cluster,
     google_project_iam_member.license,
+    google_project_iam_member.worker_node_reader,
     google_secret_manager_secret_iam_member.installer_read,
     google_secret_manager_secret_iam_member.installer_write,
     google_secret_manager_secret_iam_member.runtime,

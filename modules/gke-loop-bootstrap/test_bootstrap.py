@@ -47,7 +47,7 @@ class FakeApi:
 def config():
     return {
         "project": "test-project", "endpoint": "https://workers.example.gke.goog", "namespace": "braintrust-sandbox",
-        "hostname": "workers.sandbox.example.internal", "checkpoint_store": "gs://test-checkpoints/filesystems",
+        "hostname": "workers.sandbox.example.internal", "worker_node_reader": None, "checkpoint_store": "gs://test-checkpoints/filesystems",
         "secrets": {key: "projects/test-project/secrets/" + key for key in ("seed", "server", "client")},
         "replicas": 1, "services_version": "v2.24.0", "sandbox_image": None, "dns_args": ["--google-project=test-project"],
         "overrides": {"env": [{"name": "CUSTOM_SETTING", "value": "custom"}]},
@@ -236,6 +236,13 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(values["prewarmTemplates"][0]["resources"], {"vcpu_count": 1, "memory_mib": 2048})
         cfg["overrides"]["prewarmTemplates"] = []
         self.assertNotIn("prewarmTemplates", bootstrap.worker_values(cfg, bundles, False))
+
+    def test_worker_lookup_is_bound_to_the_runtime_identity_when_enabled(self):
+        cfg = config()
+        bundles = {key: {"cert": key} for key in ("server", "client")}
+        self.assertNotIn("workerNodeReaderUser", bootstrap.worker_values(cfg, bundles, False))
+        cfg["worker_node_reader"] = "loop@example.iam.gserviceaccount.com"
+        self.assertEqual(bootstrap.worker_values(cfg, bundles, False)["workerNodeReaderUser"], cfg["worker_node_reader"])
 
     def test_caller_overrides_cannot_change_managed_capacity_or_image(self):
         cfg = config()
