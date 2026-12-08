@@ -96,6 +96,14 @@ resource "google_sql_database_instance" "braintrust" {
       value = var.postgres_enable_seqscan ? "on" : "off"
     }
 
+    dynamic "database_flags" {
+      for_each = var.postgres_max_wal_size == null ? [] : [var.postgres_max_wal_size]
+      content {
+        name  = "max_wal_size"
+        value = tostring(database_flags.value)
+      }
+    }
+
     ip_configuration {
       ipv4_enabled    = false
       private_network = var.postgres_network
