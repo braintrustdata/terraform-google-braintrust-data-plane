@@ -34,6 +34,7 @@ variable "workers" {
 }
 variable "options" {
   type = object({
+    helm_chart_version             = optional(string, "7.5.0")
     services_version               = optional(string)
     worker_replicas                = optional(number, 1)
     worker_helm_values             = optional(string, "")
@@ -43,6 +44,10 @@ variable "options" {
   })
   default  = {}
   nullable = false
+  validation {
+    condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$", var.options.helm_chart_version))
+    error_message = "Select a published primary Helm chart version, for example 7.5.0."
+  }
   validation {
     condition     = var.options.worker_replicas >= 0 && floor(var.options.worker_replicas) == var.options.worker_replicas
     error_message = "Worker replicas must be a non-negative integer."

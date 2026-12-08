@@ -709,6 +709,7 @@ variable "loop_runtime_options" {
   description = "Optional worker image, capacity, Helm and telemetry overrides for the automatic Loop bootstrap."
   type = object({
     installer_service_account_email = optional(string)
+    helm_chart_version              = optional(string)
     services_version                = optional(string)
     worker_replicas                 = optional(number, 1)
     worker_helm_values              = optional(string, "")

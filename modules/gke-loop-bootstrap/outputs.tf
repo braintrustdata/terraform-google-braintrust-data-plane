@@ -32,6 +32,7 @@ output "loop_runtime" {
   description = "Applied Loop configuration for the GKE app module."
   value = {
     helm_values_yaml        = local.helm_values_yaml
+    helm_chart_version      = var.options.helm_chart_version
     services_version_pinned = var.options.services_version != null && var.options.services_version != ""
   }
   depends_on = [data.http.ready]

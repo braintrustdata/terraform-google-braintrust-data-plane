@@ -49,7 +49,7 @@ def config():
         "project": "test-project", "endpoint": "https://workers.example.gke.goog", "namespace": "braintrust-sandbox",
         "hostname": "workers.sandbox.example.internal", "worker_node_reader": None, "checkpoint_store": "gs://test-checkpoints/filesystems",
         "secrets": {key: "projects/test-project/secrets/" + key for key in ("seed", "server", "client")},
-        "replicas": 1, "services_version": "v2.24.0", "sandbox_image": None, "dns_args": ["--google-project=test-project"],
+        "replicas": 1, "services_version": "v2.24.0", "worker_image": "public.ecr.aws/braintrust/sandbox-service:release-sha", "sandbox_image": None, "dns_args": ["--google-project=test-project"],
         "overrides": {"env": [{"name": "CUSTOM_SETTING", "value": "custom"}]},
         "license_secret": "license", "telemetry": "status,logs", "helm_url": "https://get.helm.sh/test.tgz",
         "helm_sha256": "", "chart_url": "https://charts.example/worker.tgz", "chart_sha256": "",
@@ -251,7 +251,7 @@ class BootstrapTests(unittest.TestCase):
         bundles = {key: {"cert": key} for key in ("server", "client")}
         values = bootstrap.worker_values(cfg, bundles, False)
         self.assertEqual(values["replicas"], 0)
-        self.assertEqual(values["image"], "public.ecr.aws/braintrust/sandbox-service:v2.24.0")
+        self.assertEqual(values["image"], cfg["worker_image"])
         self.assertEqual(values["checkpointStore"], cfg["checkpoint_store"])
         self.assertNotIn("env", values)
 
