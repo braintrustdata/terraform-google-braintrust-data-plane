@@ -728,7 +728,10 @@ variable "enable_loop_runtime" {
 variable "enable_loop_runtime_ca_key" {
   type        = bool
   default     = false
-  description = "Provision a dedicated Cloud KMS key for Loop sandbox CAs. Keep this enabled for as long as any checkpoints that use the key can be restored."
+  description = <<-EOT
+    Provision a dedicated Cloud KMS key for Loop sandbox CAs. Keep this enabled while any checkpoints that use the key can be restored.
+    Disabling it retains the key in Cloud KMS and removes it from Terraform state. To re-enable it, set this to true and import the retained key by its full resource ID at module.kms.google_kms_crypto_key.loop_runtime_ca[0] before applying. Prefix the import address with the caller's module path when using this module as a child.
+  EOT
 }
 
 variable "deploy_service_account_email" {
