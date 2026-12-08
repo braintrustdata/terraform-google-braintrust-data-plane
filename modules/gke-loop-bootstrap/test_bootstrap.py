@@ -49,7 +49,7 @@ def config():
         "project": "test-project", "endpoint": "https://workers.example.gke.goog", "namespace": "braintrust-sandbox",
         "hostname": "workers.sandbox.example.internal", "checkpoint_store": "gs://test-checkpoints/filesystems",
         "secrets": {key: "projects/test-project/secrets/" + key for key in ("seed", "server", "client")},
-        "replicas": 1, "services_version": "v2.24.0", "sandbox_image": None, "dns_args": ["--google-project=test-project"],
+        "replicas": 1, "node_pool_name": None, "services_version": "v2.24.0", "sandbox_image": None, "dns_args": ["--google-project=test-project"],
         "overrides": {"env": [{"name": "CUSTOM_SETTING", "value": "custom"}]},
         "license_secret": "license", "telemetry": "status,logs", "helm_url": "https://get.helm.sh/test.tgz",
         "helm_sha256": "", "chart_url": "https://charts.example/worker.tgz", "chart_sha256": "",
@@ -79,6 +79,28 @@ class BootstrapTests(unittest.TestCase):
             bootstrap.wait_for_workers(api, config(), 10)
         self.assertEqual(api.request.call_count, 3)
         self.assertEqual(sleep.call_count, 2)
+
+    def test_pool_rollout_requires_controller_confirmation_for_the_current_revision(self):
+        api, cfg = Mock(), config()
+        cfg["node_pool_name"] = "replacement-pool"
+        bundles = {key: {"cert": key} for key in ("server", "client")}
+        values = bootstrap.worker_values(cfg, bundles, False)
+        self.assertEqual(values["workerNodeSelector"], {"cloud.google.com/gke-nodepool": "replacement-pool"})
+        controller = {"spec": {"template": {"spec": {"containers": [
+            {"name": "worker-controller", "args": ["--configuration-revision=5"]}
+        ]}}}}
+        workload = {
+            "metadata": {"generation": 4, "uid": "workers"},
+            "spec": {"replicas": 1},
+            "status": {"observedGeneration": 4, "replicas": 1, "updatedReplicas": 1, "readyReplicas": 1,
+                       "updateRevision": "replacement-worker"},
+        }
+        observed = {"workload_uid": "workers", "revision": "replacement-worker", "replicas": "1"}
+        api.request.side_effect = [controller, workload, {"data": {**observed, "configuration_revision": "4"}},
+                                   workload, {"data": {**observed, "configuration_revision": "5"}}]
+        with patch.object(bootstrap.time, "sleep") as sleep, patch.object(bootstrap.time, "monotonic", return_value=0):
+            bootstrap.wait_for_workers(api, cfg, 10)
+        sleep.assert_called_once_with(5)
 
     def test_on_delete_rollout_times_out_instead_of_reporting_success(self):
         api = Mock()

@@ -14,6 +14,7 @@ variable "runtime_service_account" { type = string }
 variable "workers" {
   type = object({
     checkpoint_store = string
+    node_pool_name   = optional(string)
     discovery = object({
       hostname                     = string
       endpoint                     = string

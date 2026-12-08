@@ -19,6 +19,7 @@ locals {
     namespace        = var.workers.discovery.external_dns_namespace
     hostname         = var.workers.discovery.hostname
     checkpoint_store = var.workers.checkpoint_store
+    node_pool_name   = var.workers.node_pool_name
     dns_args         = var.workers.discovery.external_dns_extra_args
     services_version = local.services_version
     sandbox_image    = local.services_version == local.versions.services_version ? local.versions.sandbox_image : null
@@ -159,4 +160,10 @@ data "http" "ready" {
       error_message = "Loop worker installation did not succeed. Fix the execution failure, then retry by replacing this bootstrap module's terraform_data.execution resource; see ISOLATED_WORKERS.md."
     }
   }
+}
+
+# Bind the completed rollout to a managed resource so Terraform keeps a
+# deposed worker pool until the installer has finished using it.
+resource "terraform_data" "worker_rollout" {
+  input = data.http.ready.url
 }

@@ -154,6 +154,8 @@ def worker_values(config, bundles, licensed):
         "externalDns": {"enabled": True, "provider": "google", "extraArgs": config["dns_args"]},
         "filesystemRetention": True, "checkpointStore": config["checkpoint_store"],
     }
+    if config["node_pool_name"]:
+        values["workerNodeSelector"] = {"cloud.google.com/gke-nodepool": config["node_pool_name"]}
     if config["sandbox_image"] and "prewarmTemplates" not in config["overrides"]:
         values["prewarmTemplates"] = [{
             "image": config["sandbox_image"],
@@ -175,15 +177,31 @@ def worker_values(config, bundles, licensed):
 
 def wait_for_workers(api, config, deadline):
     # Helm skips readiness for OnDelete StatefulSets; the worker controller owns replacement.
-    url = f"{config['endpoint']}/apis/apps/v1/namespaces/{config['namespace']}/statefulsets/sandbox-service"
+    base = f"{config['endpoint']}/apis/apps/v1/namespaces/{config['namespace']}"
+    rollout = f"{config['endpoint']}/api/v1/namespaces/{config['namespace']}/configmaps/sandbox-rollout"
+    configuration_revision = None
+    if config["node_pool_name"]:
+        deployment = api.request(f"{base}/deployments/sandbox-worker-controller")
+        containers = deployment["spec"]["template"]["spec"]["containers"]
+        args = next(container["args"] for container in containers if container["name"] == "worker-controller")
+        configuration_revision = next(arg.partition("=")[2] for arg in args if arg.startswith("--configuration-revision="))
     while True:
-        workload = api.request(url)
+        workload = api.request(f"{base}/statefulsets/sandbox-service")
         status, replicas = workload.get("status", {}), workload["spec"]["replicas"]
         capacity_ready = replicas == 0 if config["replicas"] == 0 else replicas >= config["replicas"]
         if (status.get("observedGeneration", 0) >= workload["metadata"]["generation"]
                 and capacity_ready
                 and all(status.get(field, 0) == replicas for field in ("replicas", "updatedReplicas", "readyReplicas"))):
-            return
+            if configuration_revision is None:
+                return
+            # The controller publishes this for the new revision after draining old
+            # workers and discovering the retained workers.
+            observation = (api.request(rollout, missing=True) or {}).get("data", {})
+            if (observation.get("workload_uid") == workload["metadata"]["uid"]
+                    and observation.get("revision") == status["updateRevision"]
+                    and observation.get("configuration_revision") == configuration_revision
+                    and observation.get("replicas") == str(replicas)):
+                return
         if time.monotonic() >= deadline:
             raise RuntimeError("Worker replicas did not become ready; inspect worker rollout events")
         time.sleep(5)

@@ -282,8 +282,11 @@ ephemeral storage is independent. See [raw local SSD](https://docs.cloud.google.
 The worker release must prepare XFS before advertising capacity and preserve data
 across Pod restarts. Node replacement destroys local caches and VM state. Stop new
 allocations and drain active sandboxes before retiring nodes or removing
-infrastructure. Pool creation and PodDisruptionBudgets do not establish that guest
-state is safe.
+infrastructure. For module-managed Loop workers, Terraform creates the replacement
+pool before removing the old one. Bootstrap selects the new pool and waits for
+the worker controller to report the rollout complete. A failed rollout leaves
+the old pool for a retry. GKE-managed maintenance and repairs follow the
+cluster's own lifecycle.
 
 Isolated workers provision a dedicated encrypted, private GCS bucket for filesystem
 checkpoints. `gke_isolated_workers.checkpoint_store` exposes its `gs://.../sandbox-filesystems`
