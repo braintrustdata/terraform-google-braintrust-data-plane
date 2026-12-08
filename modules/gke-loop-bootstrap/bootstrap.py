@@ -204,38 +204,68 @@ def helm_tools(api, config, directory):
     return helm, kubeconfig
 
 
+def controller_args(controller):
+    containers = controller["spec"]["template"]["spec"]["containers"]
+    return next(container["args"] for container in containers if container["name"] == "worker-controller")
+
+
+def set_controller_args(api, url, controller, args):
+    api.request(url, "PATCH", {
+        "metadata": {"resourceVersion": controller["metadata"]["resourceVersion"]},
+        "spec": {"template": {"spec": {"containers": [{"name": "worker-controller", "args": args}]}}},
+    }, content_type="application/strategic-merge-patch+json")
+
+
 def drain(api, config, directory):
     validate_worker_endpoint(config)
     namespace = config["namespace"]
     helm, kubeconfig = helm_tools(api, config, directory)
     env = {**os.environ, "KUBECONFIG": kubeconfig}
-    status = subprocess.run([str(helm), "status", "sandbox-service", "--namespace", namespace],
+    status = subprocess.run([str(helm), "status", "sandbox-service", "--namespace", namespace, "--output", "json"],
                             env=env, capture_output=True, text=True, timeout=60)
     endpoint = config["endpoint"]
     worker_url = f"{endpoint}/apis/apps/v1/namespaces/{namespace}/statefulsets/sandbox-service"
-    if status.returncode:
-        if "release: not found" in status.stderr and api.request(worker_url, missing=True) is None:
-            return
+    if status.returncode and "release: not found" not in status.stderr:
         raise RuntimeError("Could not verify the Sandbox Service release; inspect the worker cluster")
 
     controller_url = f"{endpoint}/apis/apps/v1/namespaces/{namespace}/deployments/sandbox-worker-controller"
-    controller = api.request(controller_url)
-    containers = controller["spec"]["template"]["spec"]["containers"]
-    args = next(container["args"] for container in containers if container["name"] == "worker-controller")
-    zero = ["--replicas=0" if arg.startswith("--replicas=") else arg for arg in args]
-    if "--replicas=0" not in zero:
-        raise RuntimeError("Sandbox Service controller has no worker replica argument")
-    if args != zero:
-        # Keep the configuration revision so the pre-delete hook checks this drain.
-        api.request(controller_url, "PATCH", {
-            "metadata": {"resourceVersion": controller["metadata"]["resourceVersion"]},
-            "spec": {"template": {"spec": {"containers": [{"name": "worker-controller", "args": zero}]}}},
-        }, content_type="application/strategic-merge-patch+json")
-
-    print("Draining Loop workers", flush=True)
-    wait_for_workers(api, {**config, "replicas": 0}, time.monotonic() + 2400)
+    controller = None if status.returncode else api.request(controller_url, missing=True)
+    uninstall_flags = []
+    if controller is None:
+        workload = api.request(worker_url, missing=True)
+        if workload is not None and (status.returncode or workload["spec"].get("replicas") != 0):
+            raise RuntimeError("Could not verify the Sandbox Service drain; workers still require their controller")
+        pods = api.request(f"{endpoint}/api/v1/namespaces/{namespace}/pods?labelSelector=app%3Dsandbox-service", missing=True)
+        if pods and pods["items"]:
+            raise RuntimeError("Could not verify the Sandbox Service drain; worker pods are still present")
+        if status.returncode:
+            return
+        # A previous uninstall can remove the hook's ServiceAccount or Role.
+        # Resume without the hook only after verifying the workloads are gone.
+        if json.loads(status.stdout)["info"]["status"] == "uninstalling":
+            uninstall_flags.append("--no-hooks")
+    else:
+        args = controller_args(controller)
+        zero = ["--replicas=0" if arg.startswith("--replicas=") else arg for arg in args]
+        if "--replicas=0" not in zero:
+            raise RuntimeError("Sandbox Service controller has no worker replica argument")
+        if args != zero:
+            # Keep the configuration revision so the pre-delete hook checks this drain.
+            set_controller_args(api, controller_url, controller, zero)
+        print("Draining Loop workers", flush=True)
+        try:
+            wait_for_workers(api, {**config, "replicas": 0}, time.monotonic() + 2400)
+        except (OSError, RuntimeError):
+            if args != zero:
+                try:
+                    current = api.request(controller_url, missing=True)
+                    if current is not None and controller_args(current) == zero:
+                        set_controller_args(api, controller_url, current, args)
+                except (OSError, RuntimeError):
+                    print("Could not restore worker capacity; rerun the installer to keep Loop enabled", flush=True)
+            raise
     result = subprocess.run([str(helm), "uninstall", "sandbox-service", "--namespace", namespace,
-                             "--wait", "--timeout", "120s"],
+                             "--wait", "--timeout", "120s", *uninstall_flags],
                             env=env, capture_output=True, timeout=150)
     if result.returncode:
         raise RuntimeError("Sandbox Service uninstall failed; inspect the sandbox-check-drained hook and retry")

@@ -318,6 +318,9 @@ Cloud Run job in drain mode before it removes the worker infrastructure. The
 job scales workers to zero through their controller and uninstalls the Helm
 release after it drains. A timeout or failed uninstall stops removal. Inspect
 the job execution and the `sandbox-rollout` ConfigMap, then retry the apply.
+To keep Loop after interrupting removal, set `enable_loop_runtime = true` and
+apply with `-replace='module.gke_loop_bootstrap[0].terraform_data.execution'`.
+This reruns installation and restores the configured worker capacity.
 Standalone isolated-worker configurations retain their existing behavior.
 
 The Terraform runner needs an authenticated `gcloud` with permission to execute

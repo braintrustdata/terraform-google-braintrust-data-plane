@@ -214,12 +214,13 @@ class BootstrapTests(unittest.TestCase):
         client = next(body for _, body in writes if body["metadata"]["name"] == "sandbox-client-tls")
         self.assertEqual(base64.b64decode(client["data"]["client.key"]), b"client-private-key")
 
-    def test_teardown_drains_before_uninstall_and_resumes_without_repatching(self):
+    def test_teardown_restores_capacity_on_drain_failure_and_resumes_zero_replicas(self):
         cfg, api = config(), Mock()
-        controller = {"metadata": {"resourceVersion": "1"}, "spec": {"template": {"spec": {
-            "containers": [{"name": "worker-controller", "args": ["--replicas=1", "--configuration-revision=2"]}]
-        }}}}
-        api.request.return_value = controller
+        def controller(replicas, revision):
+            return {"metadata": {"resourceVersion": revision}, "spec": {"template": {"spec": {
+                "containers": [{"name": "worker-controller", "args": [f"--replicas={replicas}", "--configuration-revision=2"]}]
+            }}}}
+        api.request.side_effect = [controller(1, "1"), {}, controller(0, "2"), {}]
         success = subprocess.CompletedProcess([], 0)
         with (patch.object(bootstrap, "helm_tools", return_value=("helm", "kubeconfig")),
               patch.object(bootstrap, "wait_for_workers", side_effect=[RuntimeError("busy"), None]) as wait,
@@ -227,12 +228,11 @@ class BootstrapTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "busy"):
                 bootstrap.drain(api, cfg, Path("."))
             self.assertEqual([call.args[0][1] for call in helm.call_args_list], ["status"])
-            patch_call = api.request.call_args
-            self.assertEqual(patch_call.args[1], "PATCH")
-            containers = patch_call.args[2]["spec"]["template"]["spec"]["containers"]
-            self.assertEqual(containers[0]["args"], ["--replicas=0", "--configuration-revision=2"])
-            controller["spec"]["template"]["spec"]["containers"] = containers
+            patches = [call.args[2] for call in api.request.call_args_list if len(call.args) > 1]
+            self.assertEqual(patches, [controller(0, "1"), controller(1, "2")])
             api.request.reset_mock()
+            api.request.side_effect = None
+            api.request.return_value = controller(0, "3")
             bootstrap.drain(api, cfg, Path("."))
             api.request.assert_called_once()
             self.assertEqual(wait.call_args.args[1]["replicas"], 0)
@@ -248,6 +248,20 @@ class BootstrapTests(unittest.TestCase):
             api.request.return_value = None
             bootstrap.drain(api, config(), Path("."))
             self.assertTrue(all(call.args[0][1] == "status" for call in helm.call_args_list))
+
+    def test_teardown_resumes_a_partial_uninstall_only_after_all_workers_are_gone(self):
+        api = Mock()
+        status = subprocess.CompletedProcess([], 0, stdout='{"info":{"status":"uninstalling"}}')
+        success = subprocess.CompletedProcess([], 0)
+        with (patch.object(bootstrap, "helm_tools", return_value=("helm", "kubeconfig")),
+              patch.object(bootstrap.subprocess, "run", side_effect=[status, status, success]) as helm):
+            api.request.side_effect = [None, None, {"items": [{"metadata": {"name": "sandbox-service-0"}}]}]
+            with self.assertRaisesRegex(RuntimeError, "worker pods are still present"):
+                bootstrap.drain(api, config(), Path("."))
+            helm.assert_called_once()
+            api.request.side_effect = [None, None, {"items": []}]
+            bootstrap.drain(api, config(), Path("."))
+            self.assertIn("--no-hooks", helm.call_args.args[0])
 
     def test_chart_checksum_mismatch_prevents_helm_execution(self):
         cfg, archive = config(), helm_archive()
