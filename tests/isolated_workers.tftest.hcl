@@ -44,6 +44,39 @@ mock_provider "http" {
   }
 }
 
+override_data {
+  target = module.gke_loop_bootstrap[0].data.http.primary_helm_values
+  values = {
+    status_code   = 200
+    response_body = <<-YAML
+      loopRuntime:
+        image:
+          tag: v2.26.0
+        sandbox:
+          clientTlsSecret: ""
+    YAML
+  }
+}
+
+override_data {
+  target = module.gke_loop_bootstrap[0].data.http.sandbox_release
+  values = {
+    status_code   = 200
+    response_body = <<-YAML
+      Outputs:
+        SandboxServiceChartUrl:
+          Value: https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sandbox-service-0.1.0.tgz
+        SandboxServiceHelmValues:
+          Value:
+            Fn::Sub:
+              - |
+                {"image":"public.ecr.aws/braintrust/sandbox-service:release-commit","prewarmTemplates":[{"resources":{"vcpu_count":$${LoopRuntimeSandboxVcpuCount}},"image":"public.ecr.aws/braintrust/codex-runtime@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}
+              - {}
+    YAML
+  }
+}
+
+
 variables { deployment_name = "braintrust" }
 
 run "disabled_by_default" {
