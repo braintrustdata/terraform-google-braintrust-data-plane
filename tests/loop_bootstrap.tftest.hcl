@@ -47,7 +47,8 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image == local.config.sandbox_image &&
       local.config.sandbox_image == jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).sandbox_image &&
       length(google_project_iam_member.worker_node_reader) == 0 &&
-      !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.gkeApiUrl) &&
+      !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl) &&
+      !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesAuth) &&
       startswith(google_cloud_run_v2_job.install.run_execution_token, "r") &&
       length(google_service_account.installer) == 1 &&
       google_cloud_run_v2_job.install.template[0].template[0].service_account == google_service_account.installer[0].email
@@ -232,7 +233,8 @@ run "worker_recovery_connects_only_the_loop_identity" {
       google_project_iam_member.worker_node_reader[0].role == "roles/container.clusterViewer" &&
       google_project_iam_member.worker_node_reader[0].member == "serviceAccount:${var.runtime_service_account}" &&
       local.config.worker_node_reader == var.runtime_service_account &&
-      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.gkeApiUrl == var.endpoint
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl == var.endpoint &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesAuth == "gke"
     )
     error_message = "Only the Loop identity should receive GKE endpoint access and the worker lookup reference."
   }

@@ -14,7 +14,10 @@ locals {
         clientTlsSecret = "${google_secret_manager_secret.tls["client"].id}/versions/latest"
         },
         local.config.sandbox_image == null ? {} : { image = local.config.sandbox_image },
-      var.options.worker_node_recovery ? { gkeApiUrl = var.endpoint } : {})
+        var.options.worker_node_recovery ? {
+          kubernetesApiUrl = var.endpoint
+          kubernetesAuth   = "gke"
+      } : {})
     }
   })
 }
