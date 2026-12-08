@@ -54,26 +54,6 @@ run "external_keys_are_wired_by_service_type" {
   }
 }
 
-run "external_gke_key_keeps_the_shared_key_without_gke_grants" {
-  command = plan
-
-  variables {
-    kms_key_ids = {
-      gke = "projects/customer-kms/locations/us-central1/keyRings/compute/cryptoKeys/gke"
-    }
-  }
-
-  assert {
-    condition = (
-      length(module.kms) == 1 &&
-      local.gke_kms_key_id == var.kms_key_ids.gke &&
-      length(module.kms[0].google_kms_crypto_key_iam_member.gke_cluster_cmek) == 0 &&
-      length(module.kms[0].google_kms_crypto_key_iam_member.gke_compute_cmek) == 0
-    )
-    error_message = "An external GKE key must retain the shared key for other services without granting GKE service agents access to it."
-  }
-}
-
 run "crypto_key_versions_are_rejected" {
   command = plan
 

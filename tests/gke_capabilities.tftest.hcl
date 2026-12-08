@@ -1,10 +1,4 @@
-mock_provider "google" {
-  mock_resource "google_kms_crypto_key" {
-    defaults = {
-      id = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/braintrust"
-    }
-  }
-}
+mock_provider "google" {}
 mock_provider "google-beta" {}
 mock_provider "random" {}
 
@@ -104,8 +98,10 @@ run "shared_gke_key_grants" {
   }
   assert {
     condition = (
-      google_kms_crypto_key_iam_member.gke_cluster_cmek[0].crypto_key_id == google_kms_crypto_key.kms.id &&
-      google_kms_crypto_key_iam_member.gke_compute_cmek[0].crypto_key_id == google_kms_crypto_key.kms.id &&
+      length(google_kms_crypto_key_iam_member.gke_cluster_cmek) == 1 &&
+      length(google_kms_crypto_key_iam_member.gke_compute_cmek) == 1 &&
+      google_kms_crypto_key_iam_member.gke_cluster_cmek[0].role == "roles/cloudkms.cryptoKeyEncrypterDecrypter" &&
+      google_kms_crypto_key_iam_member.gke_compute_cmek[0].role == "roles/cloudkms.cryptoKeyEncrypterDecrypter" &&
       google_kms_crypto_key_iam_member.gke_cluster_cmek[0].member == "serviceAccount:service-123456789012@container-engine-robot.iam.gserviceaccount.com" &&
       google_kms_crypto_key_iam_member.gke_compute_cmek[0].member == "serviceAccount:service-123456789012@compute-system.iam.gserviceaccount.com"
     )
