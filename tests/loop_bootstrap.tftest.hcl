@@ -137,6 +137,32 @@ run "reuse_existing_deployment_identity_without_another_admin_grant" {
     error_message = "A supplied deployment identity must run the job with secret access and trigger a rerun, without creating another privileged identity or granting Kubernetes administration."
   }
 }
+run "pool_identity_changes_installer_revision" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables {
+    workers = {
+      checkpoint_store = "gs://example-checkpoints/filesystems"
+      node_pool_name   = "replacement-pool"
+      discovery = {
+        hostname                = "workers.sandbox.example.internal"
+        endpoint                = "https://workers.sandbox.example.internal:9400"
+        external_dns_namespace  = "braintrust-sandbox"
+        external_dns_extra_args = ["--google-project=test-project"]
+      }
+      loop_egress = {
+        address       = "10.82.64.2"
+        url           = "http://loop-egress.sandbox.example.internal:4002"
+        source_ranges = ["10.82.64.0/24", "10.82.0.0/18"]
+      }
+    }
+  }
+  assert {
+    condition     = local.config.node_pool_name == "replacement-pool" && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision
+    error_message = "Replacing a worker pool must rerun bootstrap with the replacement pool selected."
+  }
+}
+
 run "worker_changes_rerun_the_job_and_allow_draining_to_zero" {
   command = plan
   module { source = "./modules/gke-loop-bootstrap" }
@@ -254,32 +280,6 @@ run "explicit_retry_executes_the_same_configuration_again" {
       output.execution_token != run.restoring_the_original_configuration_executes_again.execution_token
     )
     error_message = "Replacing only the execution trigger must retry the same worker configuration with a new token."
-  }
-}
-
-run "pool_identity_changes_installer_revision" {
-  command = plan
-  module { source = "./modules/gke-loop-bootstrap" }
-  variables {
-    workers = {
-      checkpoint_store = "gs://example-checkpoints/filesystems"
-      node_pool_name   = "replacement-pool"
-      discovery = {
-        hostname                = "workers.sandbox.example.internal"
-        endpoint                = "https://workers.sandbox.example.internal:9400"
-        external_dns_namespace  = "braintrust-sandbox"
-        external_dns_extra_args = ["--google-project=test-project"]
-      }
-      loop_egress = {
-        address       = "10.82.64.2"
-        url           = "http://loop-egress.sandbox.example.internal:4002"
-        source_ranges = ["10.82.64.0/24", "10.82.0.0/18"]
-      }
-    }
-  }
-  assert {
-    condition     = local.config.node_pool_name == "replacement-pool" && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision
-    error_message = "Replacing a worker pool must rerun bootstrap with the replacement pool selected."
   }
 }
 
