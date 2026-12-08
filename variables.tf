@@ -54,7 +54,7 @@ variable "kms_key_ids" {
   default = null
 
   validation {
-    condition     = var.kms_key_ids == null || alltrue([for key_id in values(var.kms_key_ids) : can(regex("^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$", key_id))])
+    condition     = var.kms_key_ids == null ? true : alltrue([for key_id in values(var.kms_key_ids) : can(regex("^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$", key_id))])
     error_message = "Each kms_key_ids value must be a full CryptoKey resource ID, not a key ring or CryptoKey version ID."
   }
 }
