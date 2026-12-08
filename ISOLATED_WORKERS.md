@@ -64,6 +64,11 @@ guest settings. `worker_replicas` and `worker_helm_values` continue to configure
 the workers. Set `brainstore_license_secret_name` to an empty string to omit
 worker telemetry license lookup.
 
+For a compatible services release and primary Helm chart, set
+`loop_runtime_options.worker_node_recovery = true` to let Loop retire placements
+after the worker Node is deleted. The runtime identity can connect to the GKE
+DNS endpoint and get Nodes in the isolated cluster through Kubernetes RBAC.
+
 ### Retrying a failed install
 
 A failed installer execution blocks ready outputs, even if Cloud Run accepted

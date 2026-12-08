@@ -31,6 +31,7 @@ locals {
     helm_sha256      = local.versions.helm_sha256
     chart_url        = local.worker_chart
     chart_sha256     = local.chart_sha256
+    node_reader_user = var.options.worker_node_recovery ? var.runtime_service_account : null
   }
   command  = ["python3"]
   revision = substr(sha256(jsonencode({ config = local.config, script = filesha256("${path.module}/bootstrap.py"), image = local.versions.image, command = local.command, service_account = local.installer_service_account })), 0, 20)
@@ -96,10 +97,23 @@ resource "google_project_iam_member" "license" {
   }
 }
 
+resource "google_project_iam_member" "worker_node_reader" {
+  count   = var.options.worker_node_recovery ? 1 : 0
+  project = data.google_project.current.project_id
+  role    = "roles/container.clusterViewer"
+  member  = "serviceAccount:${var.runtime_service_account}"
+}
+
 resource "terraform_data" "execution" {
   triggers_replace = local.revision
 
   lifecycle {
+    precondition {
+      condition = !var.options.worker_node_recovery || (
+        can(local.primary_loop_values.sandbox.kubernetesApiUrl) && can(local.primary_loop_values.sandbox.kubernetesAuth)
+      )
+      error_message = "Select a primary Helm chart that supports GKE Node recovery before enabling worker_node_recovery."
+    }
     precondition {
       condition = local.chart_sha256 != "" && (
         can(regex("^public[.]ecr[.]aws/braintrust/sandbox-service([:@])[^ /]+$", local.worker_image)) &&
@@ -143,6 +157,7 @@ resource "google_cloud_run_v2_job" "install" {
     google_project_service.bootstrap,
     google_project_iam_member.installer_cluster,
     google_project_iam_member.license,
+    google_project_iam_member.worker_node_reader,
     google_secret_manager_secret_iam_member.installer_read,
     google_secret_manager_secret_iam_member.installer_write,
     google_secret_manager_secret_iam_member.runtime,
