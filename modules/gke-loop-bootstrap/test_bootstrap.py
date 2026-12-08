@@ -214,6 +214,41 @@ class BootstrapTests(unittest.TestCase):
         client = next(body for _, body in writes if body["metadata"]["name"] == "sandbox-client-tls")
         self.assertEqual(base64.b64decode(client["data"]["client.key"]), b"client-private-key")
 
+    def test_teardown_drains_before_uninstall_and_resumes_without_repatching(self):
+        cfg, api = config(), Mock()
+        controller = {"metadata": {"resourceVersion": "1"}, "spec": {"template": {"spec": {
+            "containers": [{"name": "worker-controller", "args": ["--replicas=1", "--configuration-revision=2"]}]
+        }}}}
+        api.request.return_value = controller
+        success = subprocess.CompletedProcess([], 0)
+        with (patch.object(bootstrap, "helm_tools", return_value=("helm", "kubeconfig")),
+              patch.object(bootstrap, "wait_for_workers", side_effect=[RuntimeError("busy"), None]) as wait,
+              patch.object(bootstrap.subprocess, "run", return_value=success) as helm):
+            with self.assertRaisesRegex(RuntimeError, "busy"):
+                bootstrap.drain(api, cfg, Path("."))
+            self.assertEqual([call.args[0][1] for call in helm.call_args_list], ["status"])
+            patch_call = api.request.call_args
+            self.assertEqual(patch_call.args[1], "PATCH")
+            containers = patch_call.args[2]["spec"]["template"]["spec"]["containers"]
+            self.assertEqual(containers[0]["args"], ["--replicas=0", "--configuration-revision=2"])
+            controller["spec"]["template"]["spec"]["containers"] = containers
+            api.request.reset_mock()
+            bootstrap.drain(api, cfg, Path("."))
+            api.request.assert_called_once()
+            self.assertEqual(wait.call_args.args[1]["replicas"], 0)
+            self.assertEqual([call.args[0][1] for call in helm.call_args_list], ["status", "status", "uninstall"])
+
+    def test_teardown_requires_absent_release_and_workers_for_a_noop(self):
+        api = Mock()
+        missing = subprocess.CompletedProcess([], 1, stderr="Error: release: not found")
+        with (patch.object(bootstrap, "helm_tools", return_value=("helm", "kubeconfig")),
+              patch.object(bootstrap.subprocess, "run", return_value=missing) as helm):
+            with self.assertRaisesRegex(RuntimeError, "Could not verify"):
+                bootstrap.drain(api, config(), Path("."))
+            api.request.return_value = None
+            bootstrap.drain(api, config(), Path("."))
+            self.assertTrue(all(call.args[0][1] == "status" for call in helm.call_args_list))
+
     def test_chart_checksum_mismatch_prevents_helm_execution(self):
         cfg, archive = config(), helm_archive()
         cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()

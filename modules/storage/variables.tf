@@ -27,12 +27,6 @@ variable "sandbox_filesystems_enabled" {
   default     = false
 }
 
-variable "sandbox_filesystems_delete_on_removal" {
-  type        = bool
-  default     = false
-  description = "Delete the checkpoint bucket and its objects when checkpoint storage is removed. False leaves the bucket in place."
-}
-
 variable "sandbox_checkpoint_retention_days" {
   type        = number
   description = "Days before sandbox checkpoint objects expire. Shared base-image chunks are retained; an expired checkpoint starts a fresh sandbox."

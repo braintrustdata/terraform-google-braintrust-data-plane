@@ -116,7 +116,6 @@ module "storage" {
   custom_gcs_brainstore_lifecycle_rules = var.custom_gcs_brainstore_lifecycle_rules
   custom_gcs_api_lifecycle_rules        = var.custom_gcs_api_lifecycle_rules
   sandbox_filesystems_enabled           = local.isolated_workers != null
-  sandbox_filesystems_delete_on_removal = var.enable_loop_runtime
   sandbox_checkpoint_retention_days     = var.sandbox_checkpoint_retention_days
 }
 
@@ -260,6 +259,29 @@ module "gke_loop_bootstrap" {
   workers                      = local.isolated_workers_output
   options                      = var.loop_runtime_options
   endpoint                     = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
+}
+
+# Destroy this resource before removing any of the worker dependencies.
+# Its input can change without requesting a drain during ordinary updates.
+resource "terraform_data" "drain_loop_workers" {
+  count = var.enable_loop_runtime ? 1 : 0
+  input = module.gke_loop_bootstrap[0].installer_job
+
+  provisioner "local-exec" {
+    when = destroy
+    environment = {
+      LOOP_INSTALLER_JOB = self.input
+    }
+    command = "gcloud run jobs execute \"$LOOP_INSTALLER_JOB\" --update-env-vars=LOOP_BOOTSTRAP_DRAIN=1 --wait --quiet"
+  }
+
+  depends_on = [
+    module.gke_isolated_workers_pool,
+    module.gke_isolated_services_pool,
+    module.gke_isolated_workers_network,
+    module.gke-iam,
+    module.storage,
+  ]
 }
 
 # Initial node counts are per zone, so a one-node minimum needs one zone.

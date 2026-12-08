@@ -36,14 +36,14 @@ class Api:
             self.expires = time.monotonic() + value["expires_in"] - 60
         return self.token
 
-    def request(self, url, method="GET", body=None, missing=False):
+    def request(self, url, method="GET", body=None, missing=False, content_type="application/json"):
         deadline = time.monotonic() + 120
         while True:
             request = urllib.request.Request(
                 url,
                 data=None if body is None else json.dumps(body).encode(),
                 method=method,
-                headers={"Authorization": "Bearer " + self.access_token(), "Content-Type": "application/json"},
+                headers={"Authorization": "Bearer " + self.access_token(), "Content-Type": content_type},
             )
             try:
                 with urllib.request.urlopen(request, timeout=30) as response:
@@ -180,11 +180,69 @@ def wait_for_workers(api, config, deadline):
         time.sleep(5)
 
 
-def install(api, config, directory):
+def validate_worker_endpoint(config):
     if not re.fullmatch(r"[a-zA-Z0-9.-]+", config["hostname"]):
         raise RuntimeError("Invalid worker hostname")
     if not re.fullmatch(r"https://[a-zA-Z0-9.-]+\.gke\.goog", config["endpoint"]):
         raise RuntimeError("Worker bootstrap requires the IAM-authenticated GKE DNS endpoint")
+
+def helm_tools(api, config, directory):
+    with urllib.request.urlopen(config["helm_url"], timeout=60) as response:
+        archive = response.read()
+    if hashlib.sha256(archive).hexdigest() != config["helm_sha256"]:
+        raise RuntimeError("Helm binary checksum mismatch")
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+        helm = directory / "helm"
+        helm.write_bytes(tar.extractfile("linux-amd64/helm").read())
+        helm.chmod(0o700)
+    kubeconfig = private_file(directory / "kubeconfig.json", json.dumps({
+        "apiVersion": "v1", "kind": "Config", "current-context": "workers",
+        "clusters": [{"name": "workers", "cluster": {"server": config["endpoint"]}}],
+        "users": [{"name": "installer", "user": {"token": api.access_token()}}],
+        "contexts": [{"name": "workers", "context": {"cluster": "workers", "user": "installer", "namespace": config["namespace"]}}],
+    }))
+    return helm, kubeconfig
+
+
+def drain(api, config, directory):
+    validate_worker_endpoint(config)
+    namespace = config["namespace"]
+    helm, kubeconfig = helm_tools(api, config, directory)
+    env = {**os.environ, "KUBECONFIG": kubeconfig}
+    status = subprocess.run([str(helm), "status", "sandbox-service", "--namespace", namespace],
+                            env=env, capture_output=True, text=True, timeout=60)
+    endpoint = config["endpoint"]
+    worker_url = f"{endpoint}/apis/apps/v1/namespaces/{namespace}/statefulsets/sandbox-service"
+    if status.returncode:
+        if "release: not found" in status.stderr and api.request(worker_url, missing=True) is None:
+            return
+        raise RuntimeError("Could not verify the Sandbox Service release; inspect the worker cluster")
+
+    controller_url = f"{endpoint}/apis/apps/v1/namespaces/{namespace}/deployments/sandbox-worker-controller"
+    controller = api.request(controller_url)
+    containers = controller["spec"]["template"]["spec"]["containers"]
+    args = next(container["args"] for container in containers if container["name"] == "worker-controller")
+    zero = ["--replicas=0" if arg.startswith("--replicas=") else arg for arg in args]
+    if "--replicas=0" not in zero:
+        raise RuntimeError("Sandbox Service controller has no worker replica argument")
+    if args != zero:
+        # Keep the configuration revision so the pre-delete hook checks this drain.
+        api.request(controller_url, "PATCH", {
+            "metadata": {"resourceVersion": controller["metadata"]["resourceVersion"]},
+            "spec": {"template": {"spec": {"containers": [{"name": "worker-controller", "args": zero}]}}},
+        }, content_type="application/strategic-merge-patch+json")
+
+    print("Draining Loop workers", flush=True)
+    wait_for_workers(api, {**config, "replicas": 0}, time.monotonic() + 2400)
+    result = subprocess.run([str(helm), "uninstall", "sandbox-service", "--namespace", namespace,
+                             "--wait", "--timeout", "120s"],
+                            env=env, capture_output=True, timeout=150)
+    if result.returncode:
+        raise RuntimeError("Sandbox Service uninstall failed; inspect the sandbox-check-drained hook and retry")
+
+
+def install(api, config, directory):
+    validate_worker_endpoint(config)
     print("Preparing persistent worker TLS", flush=True)
     bundles = tls_bundles(api, config, directory)
     print("Configuring worker namespace and credentials", flush=True)
@@ -200,26 +258,13 @@ def install(api, config, directory):
         license_key = api.read_secret(f"projects/{config['project']}/secrets/{config['license_secret']}")
         if license_key is not None:
             kube_upsert(api, endpoint, namespace, "sandbox-telemetry", {"license-key": license_key.decode()})
-    with urllib.request.urlopen(config["helm_url"], timeout=60) as response:
-        archive = response.read()
-    if hashlib.sha256(archive).hexdigest() != config["helm_sha256"]:
-        raise RuntimeError("Helm binary checksum mismatch")
-    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
-        helm = directory / "helm"
-        helm.write_bytes(tar.extractfile("linux-amd64/helm").read())
-        helm.chmod(0o700)
+    helm, kubeconfig = helm_tools(api, config, directory)
     with urllib.request.urlopen(config["chart_url"], timeout=60) as response:
         archive = response.read()
     if hashlib.sha256(archive).hexdigest() != config["chart_sha256"]:
         raise RuntimeError("Worker chart checksum mismatch")
     chart = directory / "worker-chart.tgz"
     chart.write_bytes(archive)
-    kubeconfig = private_file(directory / "kubeconfig.json", json.dumps({
-        "apiVersion": "v1", "kind": "Config", "current-context": "workers",
-        "clusters": [{"name": "workers", "cluster": {"server": endpoint}}],
-        "users": [{"name": "installer", "user": {"token": api.access_token()}}],
-        "contexts": [{"name": "workers", "context": {"cluster": "workers", "user": "installer", "namespace": namespace}}],
-    }))
     overrides = private_file(directory / "overrides.json", json.dumps(config["overrides"]))
     managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key is not None)))
     print("Installing worker chart and waiting for readiness", flush=True)
@@ -238,7 +283,8 @@ def main():
     os.umask(0o077)
     config = json.loads(os.environ["LOOP_BOOTSTRAP_CONFIG"])
     with tempfile.TemporaryDirectory() as path:
-        install(Api(), config, Path(path))
+        operation = drain if os.environ.get("LOOP_BOOTSTRAP_DRAIN") == "1" else install
+        operation(Api(), config, Path(path))
 
 
 if __name__ == "__main__":

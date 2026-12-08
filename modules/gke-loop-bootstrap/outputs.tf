@@ -50,3 +50,8 @@ output "execution_token" {
   description = "Installer execution suffix, stable until the worker configuration changes."
   value       = google_cloud_run_v2_job.install.run_execution_token
 }
+
+output "installer_job" {
+  description = "Full Cloud Run job name used to drain Loop workers before infrastructure removal."
+  value       = google_cloud_run_v2_job.install.id
+}
