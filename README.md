@@ -10,8 +10,8 @@ outputs are defined in [`outputs.tf`](outputs.tf).
 ## Existing Cloud KMS keys
 
 By default, the module creates one regional Cloud KMS CryptoKey and uses it for
-Cloud SQL, Redis, GCS, and GKE. Set `kms_key_ids` to use existing CryptoKeys by
-service type instead:
+Cloud SQL, Redis, GCS, and GKE. For a new deployment that must use
+caller-managed keys, provide all four keys by service type:
 
 ```hcl
 kms_key_ids = {
@@ -23,15 +23,26 @@ kms_key_ids = {
 ```
 
 Values must be full CryptoKey resource IDs, not key ring or CryptoKey version
-IDs. Omit a service type to use the module-managed key for that service.
+IDs. Partial key configuration is not supported.
 Cloud SQL, Redis, GKE, and the module's regional GCS buckets require keys in
 the deployment region. GKE covers control-plane encryption and all node boot
 disks, including isolated worker clusters and pools.
 
-For a fresh deployment with all four values supplied, the module creates no
-KMS key ring or CryptoKey. Existing module-managed CryptoKeys are protected
-from automatic destruction; retire a previously managed key only after a
-separate migration and recovery review.
+In external-key mode, the module creates no KMS key ring or CryptoKey. Do not
+change KMS mode or key IDs after deployment. Changing to a different CryptoKey
+requires a separate service-specific migration that retains old-key access,
+migrates or re-encrypts data where supported, and validates recovery before an
+old key is retired.
+
+For a supplied key, the key owner must grant
+`roles/cloudkms.cryptoKeyEncrypterDecrypter` before applying. The module does
+not change IAM on supplied keys. Grant the role to
+`service-<project-number>@gcp-sa-cloud-sql.iam.gserviceaccount.com`,
+`service-<project-number>@cloud-redis.iam.gserviceaccount.com`,
+`service-<project-number>@gs-project-accounts.iam.gserviceaccount.com`, and,
+for GKE, both
+`service-<project-number>@container-engine-robot.iam.gserviceaccount.com` and
+`service-<project-number>@compute-system.iam.gserviceaccount.com`.
 
 ## Loop Runtime infrastructure
 

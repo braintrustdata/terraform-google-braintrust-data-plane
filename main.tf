@@ -1,12 +1,17 @@
 locals {
-  managed_kms_key_required = anytrue([
-    for key_id in values(var.kms_key_ids) : key_id == null
-  ])
+  using_external_kms_keys = var.kms_key_ids != null
 
-  cloud_sql_kms_key_id = coalesce(var.kms_key_ids.cloud_sql, try(module.kms[0].kms_key_id, null))
-  redis_kms_key_id     = coalesce(var.kms_key_ids.redis, try(module.kms[0].kms_key_id, null))
-  gcs_kms_key_id       = coalesce(var.kms_key_ids.gcs, try(module.kms[0].kms_key_id, null))
-  gke_kms_key_id       = coalesce(var.kms_key_ids.gke, try(module.kms[0].gke_kms_key_id, null))
+  external_kms_key_ids = coalesce(var.kms_key_ids, {
+    cloud_sql = null
+    redis     = null
+    gcs       = null
+    gke       = null
+  })
+
+  cloud_sql_kms_key_id = local.using_external_kms_keys ? local.external_kms_key_ids.cloud_sql : module.kms[0].kms_key_id
+  redis_kms_key_id     = local.using_external_kms_keys ? local.external_kms_key_ids.redis : module.kms[0].kms_key_id
+  gcs_kms_key_id       = local.using_external_kms_keys ? local.external_kms_key_ids.gcs : module.kms[0].kms_key_id
+  gke_kms_key_id       = local.using_external_kms_keys ? local.external_kms_key_ids.gke : module.kms[0].gke_kms_key_id
 
   isolated_workers = var.enable_loop_runtime ? merge(var.gke_isolated_workers, {
     network_cidr = coalesce(var.gke_isolated_workers.network_cidr, "10.82.0.0/16")
@@ -63,11 +68,11 @@ module "vpc" {
 
 module "kms" {
   source = "./modules/kms"
-  count  = local.managed_kms_key_required ? 1 : 0
+  count  = local.using_external_kms_keys ? 0 : 1
 
   deployment_name  = var.deployment_name
   custom_labels    = var.custom_labels
-  grant_gke_access = (var.deploy_gke_cluster || local.isolated_workers != null) && var.kms_key_ids.gke == null
+  grant_gke_access = (var.deploy_gke_cluster || local.isolated_workers != null) && !local.using_external_kms_keys
   project_number   = data.google_project.current.number
 }
 
@@ -78,6 +83,7 @@ module "database" {
   custom_labels                        = var.custom_labels
   postgres_network                     = var.create_vpc ? module.vpc[0].network_self_link : var.existing_network_self_link
   postgres_kms_cmek_id                 = local.cloud_sql_kms_key_id
+  manage_postgres_kms_cmek_iam         = !local.using_external_kms_keys
   postgres_version                     = var.postgres_version
   postgres_availability_type           = var.postgres_availability_type
   postgres_machine_type                = var.postgres_machine_type
@@ -96,12 +102,13 @@ module "database" {
 module "redis" {
   source = "./modules/redis"
 
-  deployment_name      = var.deployment_name
-  custom_labels        = var.custom_labels
-  redis_network        = var.create_vpc ? module.vpc[0].network_self_link : var.existing_network_self_link
-  redis_kms_cmek_id    = local.redis_kms_key_id
-  redis_version        = var.redis_version
-  redis_memory_size_gb = var.redis_memory_size_gb
+  deployment_name           = var.deployment_name
+  custom_labels             = var.custom_labels
+  redis_network             = var.create_vpc ? module.vpc[0].network_self_link : var.existing_network_self_link
+  redis_kms_cmek_id         = local.redis_kms_key_id
+  manage_redis_kms_cmek_iam = !local.using_external_kms_keys
+  redis_version             = var.redis_version
+  redis_memory_size_gb      = var.redis_memory_size_gb
 
   depends_on = [module.vpc]
 }
@@ -112,6 +119,7 @@ module "storage" {
   deployment_name                       = var.deployment_name
   custom_labels                         = var.custom_labels
   gcs_kms_cmek_id                       = local.gcs_kms_key_id
+  manage_gcs_kms_cmek_iam               = !local.using_external_kms_keys
   gcs_additional_allowed_origins        = var.gcs_additional_allowed_origins
   gcs_bucket_retention_days             = var.gcs_bucket_retention_days
   gcs_versioning_enabled                = var.gcs_versioning_enabled

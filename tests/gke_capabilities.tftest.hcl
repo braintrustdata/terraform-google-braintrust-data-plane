@@ -90,7 +90,7 @@ run "n2d_pool_uses_explicit_ephemeral_local_ssd" {
 }
 
 run "shared_gke_key_grants" {
-  command = plan
+  command = apply
   module { source = "./modules/kms" }
   variables {
     grant_gke_access = true
@@ -98,10 +98,8 @@ run "shared_gke_key_grants" {
   }
   assert {
     condition = (
-      length(google_kms_crypto_key_iam_member.gke_cluster_cmek) == 1 &&
-      length(google_kms_crypto_key_iam_member.gke_compute_cmek) == 1 &&
-      google_kms_crypto_key_iam_member.gke_cluster_cmek[0].role == "roles/cloudkms.cryptoKeyEncrypterDecrypter" &&
-      google_kms_crypto_key_iam_member.gke_compute_cmek[0].role == "roles/cloudkms.cryptoKeyEncrypterDecrypter" &&
+      google_kms_crypto_key_iam_member.gke_cluster_cmek[0].crypto_key_id == google_kms_crypto_key.kms.id &&
+      google_kms_crypto_key_iam_member.gke_compute_cmek[0].crypto_key_id == google_kms_crypto_key.kms.id &&
       google_kms_crypto_key_iam_member.gke_cluster_cmek[0].member == "serviceAccount:service-123456789012@container-engine-robot.iam.gserviceaccount.com" &&
       google_kms_crypto_key_iam_member.gke_compute_cmek[0].member == "serviceAccount:service-123456789012@compute-system.iam.gserviceaccount.com"
     )

@@ -44,20 +44,17 @@ variable "custom_labels" {
 # KMS
 #----------------------------------------------------------------------------------------------
 variable "kms_key_ids" {
-  description = "Optional existing Cloud KMS CryptoKey resource IDs by service type. Each key must be a full CryptoKey ID, such as projects/my-kms-project/locations/us-central1/keyRings/my-ring/cryptoKeys/my-key. Omit a value to use the module-managed key. Cloud SQL, Redis, GKE, and regional GCS buckets require a key in their deployment region."
+  description = "Caller-managed Cloud KMS CryptoKey resource IDs by service type. Leave null to use the module-managed shared key. Each key must be in the deployment region. Do not change these IDs after deployment."
   type = object({
-    cloud_sql = optional(string)
-    redis     = optional(string)
-    gcs       = optional(string)
-    gke       = optional(string)
+    cloud_sql = string
+    redis     = string
+    gcs       = string
+    gke       = string
   })
-  default = {}
+  default = null
 
   validation {
-    condition = alltrue([
-      for key_id in values(var.kms_key_ids) :
-      key_id == null || can(regex("^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$", key_id))
-    ])
+    condition     = var.kms_key_ids == null || alltrue([for key_id in values(var.kms_key_ids) : can(regex("^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$", key_id))])
     error_message = "Each kms_key_ids value must be a full CryptoKey resource ID, not a key ring or CryptoKey version ID."
   }
 }

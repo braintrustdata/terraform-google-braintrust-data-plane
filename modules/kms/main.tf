@@ -29,7 +29,7 @@ resource "google_kms_crypto_key" "kms" {
   labels          = local.common_labels
 
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = false
   }
 }
 

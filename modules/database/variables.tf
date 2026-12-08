@@ -178,3 +178,9 @@ variable "postgres_kms_cmek_id" {
   type        = string
   description = "ID of Cloud KMS customer managed encryption key (CMEK) to use for Cloud SQL for PostgreSQL database instance. If this is not provided, the database will be encrypted with a Google-managed key."
 }
+
+variable "manage_postgres_kms_cmek_iam" {
+  type        = bool
+  description = "Whether this module manages the Cloud SQL service identity's access to postgres_kms_cmek_id. Set false when the caller owns IAM for an externally managed key."
+  default     = true
+}
