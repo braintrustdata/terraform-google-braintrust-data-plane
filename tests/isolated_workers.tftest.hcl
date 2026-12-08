@@ -696,6 +696,7 @@ run "loop_flag_provisions_its_dependencies" {
       output.gke_isolated_workers.discovery.endpoint == "https://workers.sandbox.braintrust.internal:9400" &&
       length(module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint) > 0 &&
       length(module.gke_loop_bootstrap) == 1 &&
+      terraform_data.drain_loop_workers[0].input == module.gke_loop_bootstrap[0].installer_job &&
       !strcontains(output.loop_runtime.helm_values_yaml, "PRIVATE KEY")
     )
     error_message = "Enabling Loop must provision its workers, identity, private discovery and IAM-authenticated application connection without a separate worker configuration."
@@ -712,6 +713,34 @@ run "loop_flag_provisions_its_dependencies" {
   assert {
     condition     = toset(module.gke_isolated_workers_pool[0].node_locations) == toset(["us-central1-a"])
     error_message = "The Loop flag must default the worker pool to one cluster zone."
+  }
+}
+
+# enable_loop_runtime = false must be able to delete the worker cluster.
+run "loop_workers_are_removable" {
+  command = plan
+  variables { enable_loop_runtime = true }
+  assert {
+    condition     = !local.isolated_workers.deletion_protection && var.gke_isolated_workers.deletion_protection == null
+    error_message = "Loop worker clusters must default to no deletion protection so turning Loop off removes them."
+  }
+}
+
+run "standalone_workers_keep_deletion_protection" {
+  command = plan
+  variables {
+    gke_isolated_workers = {
+      authorized_cidrs   = ["192.0.2.10/32"]
+      discovery          = { dns_name = "workers-test.isolated.internal", runtime_source_ranges = ["10.20.0.0/20"] }
+      node_cidr          = "10.60.0.0/24"
+      pod_cidr           = "10.64.0.0/18"
+      service_cidr       = "10.65.0.0/22"
+      control_plane_cidr = "10.60.1.0/28"
+    }
+  }
+  assert {
+    condition     = local.isolated_workers.deletion_protection && length(terraform_data.drain_loop_workers) == 0
+    error_message = "Standalone worker clusters must keep deletion protection by default."
   }
 }
 

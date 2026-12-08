@@ -1,13 +1,14 @@
 locals {
   isolated_workers = var.enable_loop_runtime ? merge(var.gke_isolated_workers, {
-    network_cidr = coalesce(var.gke_isolated_workers.network_cidr, "10.82.0.0/16")
+    deletion_protection = coalesce(var.gke_isolated_workers.deletion_protection, false)
+    network_cidr        = coalesce(var.gke_isolated_workers.network_cidr, "10.82.0.0/16")
     discovery = var.gke_isolated_workers.discovery != null ? var.gke_isolated_workers.discovery : {
       dns_name                     = "sandbox.${replace(var.deployment_name, "_", "-")}.internal"
       runtime_source_ranges        = null
       external_dns_namespace       = "braintrust-sandbox"
       external_dns_service_account = "external-dns"
     }
-  }) : (var.gke_isolated_workers.enabled ? var.gke_isolated_workers : null)
+  }) : (var.gke_isolated_workers.enabled ? merge(var.gke_isolated_workers, { deletion_protection = coalesce(var.gke_isolated_workers.deletion_protection, true) }) : null)
 
   isolated_cluster_prefix = length(var.deployment_name) <= 19 ? replace(var.deployment_name, "_", "-") : "${substr(replace(var.deployment_name, "_", "-"), 0, 12)}-${substr(sha256(var.deployment_name), 0, 6)}"
   isolated_cluster_name   = "${local.isolated_cluster_prefix}-gke-isolated-workers"
@@ -116,6 +117,7 @@ module "storage" {
   custom_gcs_brainstore_lifecycle_rules = var.custom_gcs_brainstore_lifecycle_rules
   custom_gcs_api_lifecycle_rules        = var.custom_gcs_api_lifecycle_rules
   sandbox_filesystems_enabled           = local.isolated_workers != null
+  sandbox_checkpoint_retention_days     = var.sandbox_checkpoint_retention_days
 }
 
 module "gke-cluster" {
@@ -258,6 +260,29 @@ module "gke_loop_bootstrap" {
   workers                      = local.isolated_workers_output
   options                      = var.loop_runtime_options
   endpoint                     = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
+}
+
+# Destroy this resource before removing any of the worker dependencies.
+# Its input can change without requesting a drain during ordinary updates.
+resource "terraform_data" "drain_loop_workers" {
+  count = var.enable_loop_runtime ? 1 : 0
+  input = module.gke_loop_bootstrap[0].installer_job
+
+  provisioner "local-exec" {
+    when = destroy
+    environment = {
+      LOOP_INSTALLER_JOB = self.input
+    }
+    command = "gcloud run jobs execute \"$LOOP_INSTALLER_JOB\" --update-env-vars=LOOP_BOOTSTRAP_DRAIN=1 --wait --quiet"
+  }
+
+  depends_on = [
+    module.gke_isolated_workers_pool,
+    module.gke_isolated_services_pool,
+    module.gke_isolated_workers_network,
+    module.gke-iam,
+    module.storage,
+  ]
 }
 
 # Initial node counts are per zone, so a one-node minimum needs one zone.

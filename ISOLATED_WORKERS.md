@@ -295,25 +295,42 @@ Only that node identity receives `roles/storage.objectUser` on the checkpoint
 bucket. Keep guest access to metadata and host credentials blocked by the worker.
 See [GKE host-network identity restrictions](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity#restrictions_of).
 
-Checkpoint GC owns object deletion. The bucket uses Standard storage, disables
-versioning and soft delete, and has no object expiration rules; the general
-Brainstore/API storage lifecycle settings do not apply to it. Terraform abandons
-the bucket instead of deleting it when isolated workers are removed. Record the
-checkpoint URI before removal and retain its encryption key. Before re-enabling
-workers with existing checkpoints, import the original bucket into Terraform state
-rather than creating a replacement checkpoint store.
+The bucket uses Standard storage and disables versioning and soft delete; the
+general Brainstore/API storage lifecycle settings do not apply to it. Checkpoint
+objects expire after `sandbox_checkpoint_retention_days` (14 by default), and
+incomplete uploads are aborted after one day. Shared base-image chunks do not
+expire. A sandbox whose checkpoint has expired starts fresh. Terraform leaves
+the bucket in place when it removes the workers. Record the checkpoint URI and
+keep its encryption key. Import the original bucket before re-enabling Loop to
+reuse unexpired checkpoints.
 
-Deletion protection defaults to true. The cluster name is
+Deletion protection defaults to false with `enable_loop_runtime` and to true for
+standalone worker configurations. The cluster name is
 `<deployment_name>-gke-isolated-workers`, with a truncated prefix and six-character
 hash when needed for the 40-character limit. Changing it replaces the cluster and
 requires redeploying the worker Helm release.
 
 ## Removing Loop
 
-Set `loop_runtime_options.worker_replicas = 0`, apply and wait for sandboxes to drain.
-Disable the primary runtime and uninstall the drained worker release before setting
-`enable_loop_runtime = false` and applying infrastructure. Cluster deletion protection
-still applies; retain checkpoint storage and its key for recoverable sandboxes.
+Disable the primary Loop Runtime first so it stops sending work to the workers.
+Then set `enable_loop_runtime = false` and apply. Terraform runs the existing
+Cloud Run job in drain mode before it removes the worker infrastructure. The
+job scales workers to zero through their controller and uninstalls the Helm
+release after it drains. A timeout or failed uninstall stops removal. Inspect
+the job execution and the `sandbox-rollout` ConfigMap, then retry the apply.
+To keep Loop after interrupting removal, set `enable_loop_runtime = true` and
+apply with `-replace='module.gke_loop_bootstrap[0].terraform_data.execution'`.
+This reruns installation and restores the configured worker capacity.
+Standalone isolated-worker configurations retain their existing behavior.
+
+The Terraform runner needs an authenticated `gcloud` with permission to execute
+the installer job with overrides and wait for its result. Use the deployment
+principal, or an identity with the corresponding Cloud Run permissions.
+
+For existing deployments, apply this module version with Loop still enabled
+once to register the drain step before disabling it. If you explicitly enabled
+deletion protection on the worker cluster, clear it in that apply if you intend
+to remove the cluster. Checkpoint storage still follows its expiry settings.
 
 ## Upgrading to v4.0.0
 
