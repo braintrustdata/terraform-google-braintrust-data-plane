@@ -260,22 +260,6 @@ run "explicit_retry_executes_the_same_configuration_again" {
   }
 }
 
-run "worker_recovery_connects_only_the_loop_identity" {
-  command = plan
-  module { source = "./modules/gke-loop-bootstrap" }
-  variables { options = { worker_node_recovery = true } }
-  assert {
-    condition = (
-      google_project_iam_member.worker_node_reader[0].role == "roles/container.clusterViewer" &&
-      google_project_iam_member.worker_node_reader[0].member == "serviceAccount:${var.runtime_service_account}" &&
-      local.config.worker_node_reader == var.runtime_service_account &&
-      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl == var.endpoint &&
-      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesAuth == "gke"
-    )
-    error_message = "Only the Loop identity should receive GKE endpoint access and the worker lookup reference."
-  }
-}
-
 run "selects_artifacts_from_the_requested_primary_chart" {
   command = apply
   module { source = "./modules/gke-loop-bootstrap" }
@@ -343,4 +327,42 @@ run "rejects_a_manifest_missing_worker_artifacts" {
     values = { status_code = 200, response_body = "Outputs: {}" }
   }
   expect_failures = [terraform_data.execution]
+}
+
+run "worker_recovery_rejects_an_old_primary_chart" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { worker_node_recovery = true } }
+  expect_failures = [terraform_data.execution]
+}
+
+run "worker_recovery_connects_only_the_loop_identity" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { worker_node_recovery = true } }
+  override_data {
+    target = data.http.primary_helm_values
+    values = {
+      status_code   = 200
+      response_body = <<-YAML
+        loopRuntime:
+          image:
+            tag: v2.26.0
+          sandbox:
+            clientTlsSecret: ""
+            kubernetesApiUrl: ""
+            kubernetesAuth: ""
+      YAML
+    }
+  }
+  assert {
+    condition = (
+      google_project_iam_member.worker_node_reader[0].role == "roles/container.clusterViewer" &&
+      google_project_iam_member.worker_node_reader[0].member == "serviceAccount:${var.runtime_service_account}" &&
+      local.config.node_reader_user == var.runtime_service_account &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl == var.endpoint &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesAuth == "gke"
+    )
+    error_message = "Only the Loop identity should receive GKE endpoint access and the worker lookup reference."
+  }
 }

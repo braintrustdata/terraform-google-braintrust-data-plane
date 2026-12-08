@@ -154,8 +154,6 @@ def worker_values(config, bundles, licensed):
         "externalDns": {"enabled": True, "provider": "google", "extraArgs": config["dns_args"]},
         "filesystemRetention": True, "checkpointStore": config["checkpoint_store"],
     }
-    if config["worker_node_reader"]:
-        values["workerNodeReaderUser"] = config["worker_node_reader"]
     if config["sandbox_image"] and "prewarmTemplates" not in config["overrides"]:
         values["prewarmTemplates"] = [{
             "image": config["sandbox_image"],
@@ -172,6 +170,8 @@ def worker_values(config, bundles, licensed):
             {"name": managed[1], "value": ",".join(filter(None, [config["telemetry"], "metrics", "traces"]))},
             {"name": managed[2], "value": "customer"},
         ]
+    if config["node_reader_user"]:
+        values["workerNodeReaderUser"] = config["node_reader_user"]
     return values
 
 
@@ -223,6 +223,11 @@ def install(api, config, directory):
         archive = response.read()
     if hashlib.sha256(archive).hexdigest() != config["chart_sha256"]:
         raise RuntimeError("Worker chart checksum mismatch")
+    if config["node_reader_user"]:
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+            values = tar.extractfile("sandbox-service/values.yaml").read()
+        if not re.search(rb"(?m)^workerNodeReaderUser:", values):
+            raise RuntimeError("The selected Sandbox Service worker chart does not support GKE Node recovery")
     chart = directory / "worker-chart.tgz"
     chart.write_bytes(archive)
     kubeconfig = private_file(directory / "kubeconfig.json", json.dumps({

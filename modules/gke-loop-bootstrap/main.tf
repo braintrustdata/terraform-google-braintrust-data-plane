@@ -13,25 +13,25 @@ locals {
     client = "${split("@", var.runtime_service_account)[0]}-client-tls"
   }
   config = {
-    project            = data.google_project.current.project_id
-    endpoint           = var.endpoint
-    namespace          = var.workers.discovery.external_dns_namespace
-    hostname           = var.workers.discovery.hostname
-    worker_node_reader = var.options.worker_node_recovery ? var.runtime_service_account : null
-    checkpoint_store   = var.workers.checkpoint_store
-    dns_args           = var.workers.discovery.external_dns_extra_args
-    services_version   = local.services_version
-    worker_image       = local.custom_images ? "public.ecr.aws/braintrust/sandbox-service:${local.services_version}" : local.worker_image
-    sandbox_image      = local.custom_images ? null : local.sandbox_image
-    replicas           = var.options.worker_replicas
-    overrides          = jsondecode(var.options.worker_helm_values == "" ? "{}" : jsonencode(yamldecode(var.options.worker_helm_values)))
-    license_secret     = var.options.brainstore_license_secret_name
-    telemetry          = var.options.control_plane_telemetry
-    secrets            = { for kind, secret in google_secret_manager_secret.tls : kind => secret.id }
-    helm_url           = local.versions.helm_url
-    helm_sha256        = local.versions.helm_sha256
-    chart_url          = local.worker_chart
-    chart_sha256       = local.chart_sha256
+    project          = data.google_project.current.project_id
+    endpoint         = var.endpoint
+    namespace        = var.workers.discovery.external_dns_namespace
+    hostname         = var.workers.discovery.hostname
+    checkpoint_store = var.workers.checkpoint_store
+    dns_args         = var.workers.discovery.external_dns_extra_args
+    services_version = local.services_version
+    worker_image     = local.custom_images ? "public.ecr.aws/braintrust/sandbox-service:${local.services_version}" : local.worker_image
+    sandbox_image    = local.custom_images ? null : local.sandbox_image
+    replicas         = var.options.worker_replicas
+    overrides        = jsondecode(var.options.worker_helm_values == "" ? "{}" : jsonencode(yamldecode(var.options.worker_helm_values)))
+    license_secret   = var.options.brainstore_license_secret_name
+    telemetry        = var.options.control_plane_telemetry
+    secrets          = { for kind, secret in google_secret_manager_secret.tls : kind => secret.id }
+    helm_url         = local.versions.helm_url
+    helm_sha256      = local.versions.helm_sha256
+    chart_url        = local.worker_chart
+    chart_sha256     = local.chart_sha256
+    node_reader_user = var.options.worker_node_recovery ? var.runtime_service_account : null
   }
   command  = ["python3"]
   revision = substr(sha256(jsonencode({ config = local.config, script = filesha256("${path.module}/bootstrap.py"), image = local.versions.image, command = local.command, service_account = local.installer_service_account })), 0, 20)
@@ -108,6 +108,12 @@ resource "terraform_data" "execution" {
   triggers_replace = local.revision
 
   lifecycle {
+    precondition {
+      condition = !var.options.worker_node_recovery || (
+        can(local.primary_loop_values.sandbox.kubernetesApiUrl) && can(local.primary_loop_values.sandbox.kubernetesAuth)
+      )
+      error_message = "Select a primary Helm chart that supports GKE Node recovery before enabling worker_node_recovery."
+    }
     precondition {
       condition = local.chart_sha256 != "" && (
         can(regex("^public[.]ecr[.]aws/braintrust/sandbox-service([:@])[^ /]+$", local.worker_image)) &&

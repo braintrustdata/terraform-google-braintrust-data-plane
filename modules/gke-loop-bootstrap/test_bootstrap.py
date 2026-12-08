@@ -47,20 +47,19 @@ class FakeApi:
 def config():
     return {
         "project": "test-project", "endpoint": "https://workers.example.gke.goog", "namespace": "braintrust-sandbox",
-        "hostname": "workers.sandbox.example.internal", "worker_node_reader": None, "checkpoint_store": "gs://test-checkpoints/filesystems",
+        "hostname": "workers.sandbox.example.internal", "checkpoint_store": "gs://test-checkpoints/filesystems",
         "secrets": {key: "projects/test-project/secrets/" + key for key in ("seed", "server", "client")},
         "replicas": 1, "services_version": "v2.24.0", "worker_image": "public.ecr.aws/braintrust/sandbox-service:release-sha", "sandbox_image": None, "dns_args": ["--google-project=test-project"],
         "overrides": {"env": [{"name": "CUSTOM_SETTING", "value": "custom"}]},
         "license_secret": "license", "telemetry": "status,logs", "helm_url": "https://get.helm.sh/test.tgz",
-        "helm_sha256": "", "chart_url": "https://charts.example/worker.tgz", "chart_sha256": "",
+        "helm_sha256": "", "chart_url": "https://charts.example/worker.tgz", "chart_sha256": "", "node_reader_user": None,
     }
 
 
-def helm_archive():
+def helm_archive(path="linux-amd64/helm", content=b"test-helm"):
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-        content = b"test-helm"
-        info = tarfile.TarInfo("linux-amd64/helm")
+        info = tarfile.TarInfo(path)
         info.size = len(content)
         tar.addfile(info, io.BytesIO(content))
     return buffer.getvalue()
@@ -241,8 +240,23 @@ class BootstrapTests(unittest.TestCase):
         cfg = config()
         bundles = {key: {"cert": key} for key in ("server", "client")}
         self.assertNotIn("workerNodeReaderUser", bootstrap.worker_values(cfg, bundles, False))
-        cfg["worker_node_reader"] = "loop@example.iam.gserviceaccount.com"
-        self.assertEqual(bootstrap.worker_values(cfg, bundles, False)["workerNodeReaderUser"], cfg["worker_node_reader"])
+        cfg["node_reader_user"] = "loop@example.iam.gserviceaccount.com"
+        self.assertEqual(bootstrap.worker_values(cfg, bundles, False)["workerNodeReaderUser"], cfg["node_reader_user"])
+
+    def test_node_recovery_rejects_a_worker_chart_without_user_rbac(self):
+        cfg, archive = config(), helm_archive()
+        chart = helm_archive("sandbox-service/values.yaml", b'workerNodeReaderGroup: ""\n')
+        cfg["node_reader_user"] = "loop@example.iam.gserviceaccount.com"
+        cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
+        cfg["chart_sha256"] = hashlib.sha256(chart).hexdigest()
+        bundles = {kind: {"cert": "cert", "key": "key", "ca_cert": "ca"} for kind in ("server", "client")}
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(bootstrap, "tls_bundles", return_value=bundles),
+              patch.object(bootstrap.urllib.request, "urlopen", side_effect=[io.BytesIO(archive), io.BytesIO(chart)]),
+              patch.object(bootstrap.subprocess, "run") as run):
+            with self.assertRaisesRegex(RuntimeError, "does not support GKE Node recovery"):
+                bootstrap.install(FakeApi(), cfg, Path(directory))
+        run.assert_not_called()
 
     def test_caller_overrides_cannot_change_managed_capacity_or_image(self):
         cfg = config()
