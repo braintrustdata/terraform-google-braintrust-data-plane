@@ -294,7 +294,7 @@ run "selects_artifacts_from_the_requested_primary_chart" {
   assert {
     condition = (
       endswith(data.http.primary_helm_values.url, "/7.6.0-rc.1/braintrust/values.yaml") &&
-      endswith(data.http.sandbox_release.url, "/braintrust-v2.27.0-rc.1.yaml") &&
+      endswith(data.http.sandbox_release[0].url, "/braintrust-v2.27.0-rc.1.yaml") &&
       output.loop_runtime.helm_chart_version == "7.6.0-rc.1" &&
       yamldecode(output.helm_values_yaml).loopRuntime.image.tag == "v2.27.0-rc.1"
     )
@@ -307,8 +307,38 @@ run "explicit_published_services_override_selects_its_own_bundle" {
   module { source = "./modules/gke-loop-bootstrap" }
   variables { options = { services_version = "2.25.0" } }
   assert {
-    condition     = endswith(data.http.sandbox_release.url, "/braintrust-v2.25.0.yaml") && local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:release-commit"
+    condition     = endswith(data.http.sandbox_release[0].url, "/braintrust-v2.25.0.yaml") && local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:release-commit"
     error_message = "A published override uses artifacts from that release."
+  }
+}
+
+run "uses_worker_bundle_locked_into_the_primary_chart" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  override_data {
+    target = data.http.primary_helm_values
+    values = {
+      status_code   = 200
+      response_body = <<-YAML
+        loopRuntime:
+          image:
+            tag: v2.26.0
+          sandboxServiceChart: https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/sandbox-service-0.1.0.tgz
+          sandboxServiceImage: public.ecr.aws/braintrust/sandbox-service:helm-published-commit
+          sandbox:
+            clientTlsSecret: ""
+            image: public.ecr.aws/braintrust/codex-runtime@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+      YAML
+    }
+  }
+  assert {
+    condition = (
+      length(data.http.sandbox_release) == 0 &&
+      local.config.chart_sha256 == "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" &&
+      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:helm-published-commit" &&
+      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    )
+    error_message = "Charts that pin a worker bundle are the source of its chart, checksum, and images."
   }
 }
 
