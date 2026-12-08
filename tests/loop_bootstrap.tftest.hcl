@@ -10,6 +10,39 @@ mock_provider "http" {
     }
   }
 }
+
+override_data {
+  target = data.http.primary_helm_values
+  values = {
+    status_code   = 200
+    response_body = <<-YAML
+      loopRuntime:
+        image:
+          tag: v2.26.0
+        sandbox:
+          clientTlsSecret: ""
+    YAML
+  }
+}
+
+override_data {
+  target = data.http.sandbox_release
+  values = {
+    status_code   = 200
+    response_body = <<-YAML
+      Outputs:
+        SandboxServiceChartUrl:
+          Value: https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sandbox-service-0.1.0.tgz
+        SandboxServiceHelmValues:
+          Value:
+            Fn::Sub:
+              - |
+                {"image":"public.ecr.aws/braintrust/sandbox-service:release-commit","prewarmTemplates":[{"resources":{"vcpu_count":$${LoopRuntimeSandboxVcpuCount}},"image":"public.ecr.aws/braintrust/codex-runtime@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}
+              - {}
+    YAML
+  }
+}
+
 override_resource {
   target = google_secret_manager_secret.tls["client"]
   values = { id = "projects/test-project/secrets/runtime-client-tls" }
@@ -43,7 +76,12 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       length(google_secret_manager_secret.tls) == 3 &&
       output.client_tls_secret == "projects/test-project/secrets/runtime-client-tls/versions/latest" &&
       !issensitive(output.client_tls_secret) &&
-      output.services_version == jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).services_version &&
+      output.services_version == "v2.26.0" &&
+      output.loop_runtime.helm_chart_version == "7.5.0" &&
+      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:release-commit" &&
+      local.config.chart_sha256 == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image == local.config.sandbox_image &&
+      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" &&
       startswith(google_cloud_run_v2_job.install.run_execution_token, "r") &&
       length(google_service_account.installer) == 1 &&
       google_cloud_run_v2_job.install.template[0].template[0].service_account == google_service_account.installer[0].email
@@ -111,7 +149,7 @@ run "worker_changes_rerun_the_job_and_allow_draining_to_zero" {
     }
   }
   assert {
-    condition     = local.config.replicas == 0 && local.config.services_version == "custom-build" && local.config.overrides.env[0].value == "keep" && length(google_project_iam_member.license) == 0 && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision && output.loop_runtime.services_version_pinned
+    condition     = local.config.replicas == 0 && local.config.services_version == "custom-build" && local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:custom-build" && local.config.sandbox_image == null && local.config.overrides.env[0].value == "keep" && length(google_project_iam_member.license) == 0 && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision && output.loop_runtime.services_version_pinned
     error_message = "Worker changes must trigger a new execution while preserving drain-to-zero and custom settings."
   }
 }
@@ -217,4 +255,74 @@ run "explicit_retry_executes_the_same_configuration_again" {
     )
     error_message = "Replacing only the execution trigger must retry the same worker configuration with a new token."
   }
+}
+
+
+run "selects_artifacts_from_the_requested_primary_chart" {
+  command = apply
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { helm_chart_version = "7.6.0-rc.1" } }
+  override_data {
+    target = data.http.primary_helm_values
+    values = { status_code = 200, response_body = "loopRuntime:\n  image:\n    tag: v2.27.0-rc.1\n  sandbox:\n    clientTlsSecret: ''\n" }
+  }
+  assert {
+    condition = (
+      endswith(data.http.primary_helm_values.url, "/7.6.0-rc.1/braintrust/values.yaml") &&
+      endswith(data.http.sandbox_release[0].url, "/braintrust-v2.27.0-rc.1.yaml") &&
+      output.loop_runtime.helm_chart_version == "7.6.0-rc.1" &&
+      yamldecode(output.helm_values_yaml).loopRuntime.image.tag == "v2.27.0-rc.1"
+    )
+    error_message = "The selected primary chart must determine the worker release and the version used by the app."
+  }
+}
+
+run "explicit_published_services_override_selects_its_own_bundle" {
+  command = apply
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { services_version = "2.25.0" } }
+  assert {
+    condition     = endswith(data.http.sandbox_release[0].url, "/braintrust-v2.25.0.yaml") && local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:release-commit"
+    error_message = "A published override uses artifacts from that release."
+  }
+}
+
+run "uses_worker_bundle_locked_into_the_primary_chart" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  override_data {
+    target = data.http.primary_helm_values
+    values = {
+      status_code   = 200
+      response_body = <<-YAML
+        loopRuntime:
+          image:
+            tag: v2.26.0
+          sandboxServiceChart: https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/sandbox-service-0.1.0.tgz
+          sandboxServiceImage: public.ecr.aws/braintrust/sandbox-service:helm-published-commit
+          sandbox:
+            clientTlsSecret: ""
+            image: public.ecr.aws/braintrust/codex-runtime@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+      YAML
+    }
+  }
+  assert {
+    condition = (
+      length(data.http.sandbox_release) == 0 &&
+      local.config.chart_sha256 == "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" &&
+      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:helm-published-commit" &&
+      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    )
+    error_message = "Charts that pin a worker bundle are the source of its chart, checksum, and images."
+  }
+}
+
+run "rejects_a_manifest_missing_worker_artifacts" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  override_data {
+    target = data.http.sandbox_release
+    values = { status_code = 200, response_body = "Outputs: {}" }
+  }
+  expect_failures = [terraform_data.execution]
 }
