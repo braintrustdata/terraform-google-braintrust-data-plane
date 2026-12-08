@@ -74,6 +74,7 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       yamldecode(output.helm_values_yaml).loopRuntime.serviceAccount.googleServiceAccount == var.runtime_service_account &&
       yamldecode(output.helm_values_yaml).loopRuntime.sandbox.clientTlsSecret == output.client_tls_secret &&
       output.loop_runtime.helm_values_yaml == output.helm_values_yaml &&
+      !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.caKmsKey) &&
       !output.loop_runtime.services_version_pinned &&
       !strcontains(jsonencode(local.config), "PRIVATE KEY") &&
       google_cloud_run_v2_job.install.template[0].template[0].containers[0].args[0] == "-c" &&
@@ -216,5 +217,15 @@ run "explicit_retry_executes_the_same_configuration_again" {
       output.execution_token != run.restoring_the_original_configuration_executes_again.execution_token
     )
     error_message = "Replacing only the execution trigger must retry the same worker configuration with a new token."
+  }
+}
+
+run "ca_key_reference_reaches_the_primary_release" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { sandbox_ca_kms_key = "projects/example/locations/us-central1/keyRings/loop/cryptoKeys/sandbox-ca" }
+  assert {
+    condition     = yamldecode(output.helm_values_yaml).loopRuntime.sandbox.caKmsKey == var.sandbox_ca_kms_key
+    error_message = "An enabled sandbox CA key must reach the primary release as a key reference."
   }
 }

@@ -57,6 +57,10 @@ data-plane releases, not automatically with every primary chart release.
 `brainstore_license_secret_name` defaults to `brainstore-license-key`; set it to an
 empty string to omit worker telemetry license lookup.
 
+Set `enable_loop_runtime_ca_key = true` to provision the optional sandbox CA key.
+Apply the generated Helm overlay with a chart supporting
+`loopRuntime.sandbox.caKmsKey` and a compatible Loop Runtime.
+
 ### Retrying a failed install
 
 A failed installer execution blocks ready outputs, even if Cloud Run accepted

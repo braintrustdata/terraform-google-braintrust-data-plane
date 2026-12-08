@@ -13,6 +13,9 @@ variables {
   workload_identity_pool   = "braintrust-test.svc.id.goog"
   braintrust_api_bucket_id = "braintrust-api"
   brainstore_gcs_bucket_id = "braintrust-storage"
+  loop_runtime_ca_key = {
+    id = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/sandbox-ca"
+  }
 }
 
 run "enabled_creates_dedicated_identity_and_bucket_access" {
@@ -60,6 +63,16 @@ run "enabled_creates_dedicated_identity_and_bucket_access" {
 
   assert {
     condition = (
+      google_kms_crypto_key_iam_member.loop_runtime_ca[0].crypto_key_id == var.loop_runtime_ca_key.id &&
+      google_kms_crypto_key_iam_member.loop_runtime_ca[0].role == "roles/cloudkms.cryptoKeyEncrypterDecrypter" &&
+      google_kms_crypto_key_iam_member.loop_runtime_ca[0].member == "serviceAccount:${google_service_account.loop_runtime[0].email}" &&
+      output.loop_runtime_ca_key_id == var.loop_runtime_ca_key.id
+    )
+    error_message = "The Loop identity must have a key-scoped encrypt and decrypt grant on the sandbox CA key."
+  }
+
+  assert {
+    condition = (
       google_service_account_iam_binding.brainstore_workload_identity.members == toset([
         "serviceAccount:braintrust-test.svc.id.goog[braintrust/brainstore]",
         "serviceAccount:braintrust-test.svc.id.goog[braintrust/braintrust-api]"
@@ -96,6 +109,8 @@ run "disabled_creates_no_loop_identity_or_grants" {
   assert {
     condition = (
       output.loop_runtime_service_account == null &&
+      output.loop_runtime_ca_key_id == null &&
+      length(google_kms_crypto_key_iam_member.loop_runtime_ca) == 0 &&
       length(google_service_account.loop_runtime) == 0 &&
       length(google_service_account_iam_binding.loop_runtime_workload_identity) == 0 &&
       length(google_storage_bucket_iam_member.loop_runtime_brainstore_gcs_object_admin) == 0 &&

@@ -53,7 +53,7 @@ run "disabled_by_default" {
     error_message = "Disabled workers must not provision checkpoint storage."
   }
   assert {
-    condition     = output.loop_runtime == null && output.loop_runtime_service_account == null && output.gke_isolated_workers == null && output.gke_cluster_mode == "autopilot" && length(module.gke_isolated_services_pool) == 0 && length(module.gke_isolated_workers_cluster) == 0
+    condition     = output.loop_runtime == null && output.loop_runtime_service_account == null && output.loop_runtime_ca_key_id == null && module.kms.loop_runtime_ca_key_id == null && output.gke_isolated_workers == null && output.gke_cluster_mode == "autopilot" && length(module.gke_isolated_services_pool) == 0 && length(module.gke_isolated_workers_cluster) == 0
     error_message = "Existing deployments must create no isolated worker infrastructure."
   }
 }
@@ -117,6 +117,7 @@ run "autopilot_plus_workers" {
 
   command = apply
   variables {
+    enable_loop_runtime_ca_key = true
     gke_isolated_workers = {
       authorized_cidrs   = ["192.0.2.10/32"]
       discovery          = { dns_name = "workers-test.isolated.internal", runtime_source_ranges = ["10.20.0.0/20"] }
@@ -125,6 +126,14 @@ run "autopilot_plus_workers" {
       service_cidr       = "10.65.0.0/22"
       control_plane_cidr = "10.60.1.0/28"
     }
+  }
+  assert {
+    condition = (
+      output.loop_runtime_ca_key_id != null &&
+      output.loop_runtime_ca_key_id == module.kms.loop_runtime_ca_key_id &&
+      output.loop_runtime_ca_key_id != module.kms.kms_key_id
+    )
+    error_message = "Loop Runtime must receive a wrapping key distinct from the deployment infrastructure key."
   }
   assert {
     condition     = output.gke_isolated_workers.kms_key_id == module.kms.kms_key_id
