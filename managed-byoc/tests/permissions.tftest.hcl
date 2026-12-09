@@ -49,7 +49,7 @@ run "workload_roles_and_grants" {
     condition = (
       toset(keys(google_project_iam_custom_role.deployment)) == toset([
         "read", "services", "kubernetes", "cloudsql_users", "loop_run", "dns",
-        "iam_project", "iam_buckets", "iam_keys", "iam_secrets", "iam_service_accounts", "service_account_create", "service_accounts", "service_identity",
+        "iam_project", "iam_buckets", "iam_keys", "iam_secrets", "iam_service_accounts", "service_account_create", "service_account_use", "service_accounts", "service_identity",
         "gke", "network", "psa", "sql", "redis", "kms", "storage", "storage_create", "secrets", "secret_create", "loop_secrets", "loop_storage", "firewall"
       ]) &&
       toset(keys(google_project_iam_member.deployment)) == toset(keys(google_project_iam_custom_role.deployment)) &&
@@ -120,10 +120,14 @@ run "workload_roles_and_grants" {
       strcontains(google_project_iam_member.deployment["iam_service_accounts"].condition[0].expression, "/serviceAccounts/111111111111111111111") &&
       strcontains(google_project_iam_member.deployment["iam_service_accounts"].condition[0].expression, "/serviceAccounts/222222222222222222222") &&
       strcontains(google_project_iam_member.deployment["service_accounts"].condition[0].expression, "/serviceAccounts/111111111111111111111") &&
+      google_project_iam_custom_role.deployment["service_account_use"].permissions == toset(["iam.serviceAccounts.actAs"]) &&
+      !contains(google_project_iam_custom_role.deployment["service_accounts"].permissions, "iam.serviceAccounts.actAs") &&
+      !strcontains(google_project_iam_member.deployment["service_account_use"].condition[0].expression, "/serviceAccounts/111111111111111111111") &&
+      strcontains(google_project_iam_member.deployment["service_account_use"].condition[0].expression, "/serviceAccounts/222222222222222222222") &&
       !strcontains(google_project_iam_member.deployment["iam_project"].condition[0].expression, "roles/owner") &&
       strcontains(google_project_iam_member.deployment["iam_project"].condition[0].expression, "roles/container.defaultNodeServiceAccount")
     )
-    error_message = "IAM management grants must exclude the bootstrap accounts and allow only the node roles on the project."
+    error_message = "IAM management grants must exclude the bootstrap accounts, except actAs on the deployer, and allow only the node roles on the project."
   }
   assert {
     condition = alltrue([for name in ["gke", "network", "psa", "sql", "redis", "kms", "storage", "storage_create", "secrets", "secret_create", "loop_secrets", "loop_storage"] :

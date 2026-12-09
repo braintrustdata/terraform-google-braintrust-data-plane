@@ -283,11 +283,17 @@
         "iam.serviceAccounts.create"
       ]
     },
+    "service_account_use": {
+      "group": "iam_management",
+      "description": "actAs to attach service accounts to resources. The Loop installer job runs as the deployer. The grant condition excludes the observer account.",
+      "permissions": [
+        "iam.serviceAccounts.actAs"
+      ]
+    },
     "service_accounts": {
       "group": "iam_management",
-      "description": "Service account lifecycle and actAs. The grant condition excludes the bootstrap accounts.",
+      "description": "Service account lifecycle. The grant condition excludes the bootstrap accounts.",
       "permissions": [
-        "iam.serviceAccounts.actAs",
         "iam.serviceAccounts.delete",
         "iam.serviceAccounts.disable",
         "iam.serviceAccounts.enable",

@@ -87,7 +87,9 @@ The delay reduces role propagation failures, but GCP can require more time.
 
 Quota requests default to disabled.
 `request_quotas = true` requires a customer `quota_contact_email` with quota update permission.
-Default regional targets are 500 C4 vCPUs and 22,500 GB of Local SSD.
+Default regional targets are 500 vCPUs and 22,500 GB of Local SSD for each of the C4A and C4 families.
+Braintrust prefers C4A, and uses C4 if C4A is not available.
+The targets are the same for GKE Autopilot and Standard.
 `quota_preferences` replaces those targets.
 
 Terraform can request decreases after input changes.

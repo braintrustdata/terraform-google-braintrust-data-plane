@@ -66,12 +66,12 @@ resource "google_kms_crypto_key_iam_member" "storage_service_agent" {
 
   crypto_key_id = local.storage_keys[each.value[0]]
   role          = local.service_agent_definitions.storage.role
-  member        = "serviceAccount:${data.google_storage_project_service_account.customer.email_address}"
+  member        = "serviceAccount:${local.storage_service_agent_email}"
 
   # The provider cannot abandon IAM members. Require explicit state handoff.
   lifecycle {
     prevent_destroy = true
   }
 
-  depends_on = [data.google_kms_crypto_key.existing_storage]
+  depends_on = [data.google_kms_crypto_key.existing_storage, data.google_storage_project_service_account.customer]
 }

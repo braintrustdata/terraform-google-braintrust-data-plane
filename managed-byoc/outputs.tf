@@ -23,7 +23,7 @@ output "bootstrap" {
       records   = google_project_iam_custom_role.worker_dns["dns_records"].name
     }
     braintrust_bridge_service_account = var.braintrust_bridge_service_account
-    storage_service_account           = data.google_storage_project_service_account.customer.email_address
+    storage_service_account           = local.storage_service_agent_email
     required_apis                     = sort(tolist(local.services))
     service_agents = merge({
       for name, agent in local.platform_service_agents : name => {
@@ -34,7 +34,7 @@ output "bootstrap" {
       }, {
       storage = {
         service       = "storage.googleapis.com"
-        email         = data.google_storage_project_service_account.customer.email_address
+        email         = local.storage_service_agent_email
         project_roles = []
       }
     })

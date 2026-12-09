@@ -35,7 +35,8 @@ Workload runtime grants belong to the data-plane module.
 | Key IAM | `cloudkms.cryptoKeys.setIamPolicy` | `cryptoKeyEncrypterDecrypter` | Keys of the data plane. Not the bootstrap keys. |
 | Secret IAM | `secretmanager.secrets.setIamPolicy` | `secretAccessor`, `secretVersionAdder` | Secrets of the data plane |
 | Service account IAM | `iam.serviceAccounts.setIamPolicy` | `workloadIdentityUser`, `serviceAccountTokenCreator`, `serviceAccountUser` | All service accounts except the bootstrap accounts |
-| Service accounts | create, delete, update, disable, enable, actAs | Not applicable | Create on the project. The other permissions exclude the bootstrap accounts. |
+| Service accounts | create, delete, update, disable, enable | Not applicable | Create on the project. The other permissions exclude the bootstrap accounts. |
+| Service account use | `iam.serviceAccounts.actAs` | Not applicable | All service accounts except the observer account. The Loop installer job runs as the deployer, so the deployer can act as itself. |
 | Service identity | `serviceusage.services.generateServiceIdentity` | Not applicable | The project |
 
 The deployer cannot create, change, or delete custom roles.

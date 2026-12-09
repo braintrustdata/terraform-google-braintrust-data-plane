@@ -45,6 +45,8 @@ locals {
     for name in sort(keys(local.service_accounts)) :
     "resource.name.endsWith(${jsonencode("/serviceAccounts/${google_service_account.bootstrap[name].unique_id}")})"
   ])})"
+  # The deployer can act as itself, because the Loop installer job runs as the deployer.
+  exclude_observer_account = "!resource.name.endsWith(${jsonencode("/serviceAccounts/${google_service_account.bootstrap["observer"].unique_id}")})"
 
   # Name prefixes of the data plane. The isolated worker and Loop resources use a short prefix with a hash.
   name_conditions = var.enable_name_conditions
@@ -124,6 +126,7 @@ locals {
     iam_secrets          = [{ always = "${local.role_limit}.hasOnly(${jsonencode(local.allowed_secret_roles)})" }, { name = local.name_condition.secrets }]
     iam_service_accounts = [{ always = "${local.role_limit}.hasOnly(${jsonencode(local.allowed_account_roles)})" }, { always = local.exclude_bootstrap_accounts }]
     service_accounts     = [{ always = local.exclude_bootstrap_accounts }]
+    service_account_use  = [{ always = local.exclude_observer_account }]
     gke                  = [{ name = local.name_condition.gke }]
     network              = [{ name = "${local.name_condition.network} || ${local.name_condition.addresses}" }]
     psa                  = [{ name = local.psa_condition }]

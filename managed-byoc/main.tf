@@ -45,9 +45,18 @@ resource "google_project_service" "required" {
   disable_dependent_services = false
 }
 
+# The lookup creates the Cloud Storage agent. A change to the API list moves this read to apply time.
+# The postcondition makes sure that the address in service-agents.json is correct.
 data "google_storage_project_service_account" "customer" {
   project    = data.google_project.customer.project_id
   depends_on = [google_project_service.required]
+
+  lifecycle {
+    postcondition {
+      condition     = self.email_address == local.storage_service_agent_email
+      error_message = "The Cloud Storage service agent does not have the expected address."
+    }
+  }
 }
 
 resource "google_service_account" "bootstrap" {

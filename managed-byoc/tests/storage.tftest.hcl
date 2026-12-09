@@ -343,3 +343,26 @@ run "additional_predefined_dual_regions" {
     error_message = "Predefined dual-region keys must use the exact location code."
   }
 }
+
+run "storage_agent_address_is_known_during_plan" {
+  command = plan
+
+  variables {
+    request_quotas      = true
+    quota_contact_email = "quota-owner@example.com"
+  }
+
+  # The lookup result does not set the KMS grant member. A change to the API list cannot replace the grant.
+  override_data {
+    target          = data.google_storage_project_service_account.customer
+    override_during = plan
+    values          = { email_address = "service-123456789012@gs-project-accounts.iam.gserviceaccount.com" }
+  }
+
+  assert {
+    condition = alltrue([for grant in google_kms_crypto_key_iam_member.storage_service_agent :
+      grant.member == "serviceAccount:service-123456789012@gs-project-accounts.iam.gserviceaccount.com"
+    ]) && output.bootstrap.storage_service_account == "service-123456789012@gs-project-accounts.iam.gserviceaccount.com"
+    error_message = "The KMS grants and the output must use the storage agent address from the project number."
+  }
+}

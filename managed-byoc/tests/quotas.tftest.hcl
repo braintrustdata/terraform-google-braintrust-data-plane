@@ -55,17 +55,21 @@ run "default_quota_targets" {
 
   assert {
     condition = (
-      length(google_cloud_quotas_quota_preference.requested) == 2 &&
-      google_cloud_quotas_quota_preference.requested["c4-vcpus"].quota_config[0].preferred_value == "500" &&
-      google_cloud_quotas_quota_preference.requested["c4-local-ssd-gb"].quota_config[0].preferred_value == "22500"
+      length(google_cloud_quotas_quota_preference.requested) == 4 &&
+      alltrue([for family in ["c4a", "c4"] :
+        google_cloud_quotas_quota_preference.requested["${family}-vcpus"].quota_config[0].preferred_value == "500" &&
+        google_cloud_quotas_quota_preference.requested["${family}-local-ssd-gb"].quota_config[0].preferred_value == "22500" &&
+        google_cloud_quotas_quota_preference.requested["${family}-vcpus"].dimensions["vm_family"] == upper(family) &&
+        google_cloud_quotas_quota_preference.requested["${family}-local-ssd-gb"].dimensions["vm_family"] == upper(family)
+      ])
     )
-    error_message = "The default targets must match the CPU and Local SSD baseline."
+    error_message = "The default targets must request the same CPU and Local SSD baseline for C4A and C4."
   }
 
   assert {
     condition = alltrue([for preference in google_cloud_quotas_quota_preference.requested :
       preference.parent == "projects/123456789012" && preference.service == "compute.googleapis.com" &&
-      preference.dimensions == tomap({ region = "us-central1", vm_family = "C4" }) &&
+      preference.dimensions["region"] == "us-central1" && length(preference.dimensions) == 2 &&
       preference.ignore_safety_checks == "QUOTA_SAFETY_CHECK_UNSPECIFIED"
     ])
     error_message = "Requests must use the exact project and dimensions and preserve Google safety checks."

@@ -7,6 +7,8 @@ locals {
       email = replace(agent.email, "{project_number}", var.project_number)
     })
   }
+  # The KMS grants use this address, not the data source, so that the address is known during the plan.
+  storage_service_agent_email = replace(local.service_agent_definitions.storage.email, "{project_number}", var.project_number)
   # Compute and the GKE node agent follow API activation, not the default VM account.
   activation_service_agents = {
     for name, agent in local.service_agent_definitions.activation.agents : name => merge(agent, {

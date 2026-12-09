@@ -1,5 +1,5 @@
 locals {
-  v1_quota_preferences = {
+  default_quota_preferences = {
     for quota in jsondecode(file("${path.module}/data/quota-defaults.json")) :
     trim(replace(lower(quota.name), "/[^a-z0-9]+/", "-"), "-") => {
       quota_id        = quota.quota_id
@@ -7,7 +7,7 @@ locals {
       dimensions      = quota.dimensions
     }
   }
-  quota_preferences = var.quota_preferences == null ? local.v1_quota_preferences : var.quota_preferences
+  quota_preferences = var.quota_preferences == null ? local.default_quota_preferences : var.quota_preferences
 }
 
 resource "google_cloud_quotas_quota_preference" "requested" {

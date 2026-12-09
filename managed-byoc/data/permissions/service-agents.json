@@ -42,6 +42,7 @@
   },
   "storage": {
     "description": "The Cloud Storage agent gets this role on each bootstrap bucket key.",
+    "email": "service-{project_number}@gs-project-accounts.iam.gserviceaccount.com",
     "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
   },
   "pam": {

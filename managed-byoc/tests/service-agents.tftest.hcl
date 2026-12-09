@@ -137,7 +137,7 @@ run "quota_api_requires_opt_in" {
     quota_contact_email = "cloud-admin@customer.example"
   }
   assert {
-    condition     = contains(keys(google_project_service.required), "cloudquotas.googleapis.com") && length(google_cloud_quotas_quota_preference.requested) == 2
+    condition     = contains(keys(google_project_service.required), "cloudquotas.googleapis.com") && length(google_cloud_quotas_quota_preference.requested) == 4
     error_message = "Native quota preferences must enable their API only after explicit opt-in."
   }
 }
