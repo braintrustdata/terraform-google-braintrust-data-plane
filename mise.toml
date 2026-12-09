@@ -7,7 +7,7 @@ uv = "latest"
 [tasks]
 lint = ["terraform fmt -recursive", "tflint --recursive"]
 setup = ["pre-commit install", "tflint --init"]
-test = ["terraform test", "terraform -chdir=modules/byoc-bootstrap test", "terraform -chdir=examples/byoc-bootstrap test", "python3 -B -m unittest discover -s modules/byoc-bootstrap/tests -p 'test_*.py' -v", "python3 -m unittest discover -s managed-byoc/tests", "python3 -m unittest discover -s modules/gke-loop-bootstrap"]
+test = ["terraform test", "terraform -chdir=managed-byoc test", "terraform -chdir=managed-byoc/examples/customer test", "python3 -B -m unittest discover -s managed-byoc/tests -p 'test_*.py' -v", "python3 -m unittest discover -s modules/gke-loop-bootstrap"]
 precommit = ["pre-commit run --all-files"]
 
 [tasks.validate]
@@ -35,7 +35,7 @@ EOF
   )
 done
 
-for bootstrap_dir in modules/byoc-bootstrap examples/byoc-bootstrap; do
+for bootstrap_dir in managed-byoc managed-byoc/examples/customer; do
   terraform -chdir="$bootstrap_dir" init -backend=false -input=false
   terraform -chdir="$bootstrap_dir" validate
 done

@@ -1,0 +1,350 @@
+mock_provider "time" {}
+
+mock_provider "google-beta" {}
+
+mock_provider "google" {
+  override_during = plan
+
+  mock_data "google_project" {
+    defaults = { project_id = "customer-project", number = "123456789012", org_id = "123456789", folder_id = "" }
+  }
+  mock_resource "google_project_iam_custom_role" {
+    defaults = { name = "projects/customer-project/roles/mockRole" }
+  }
+}
+
+override_resource {
+  override_during = plan
+  target          = google_service_account.bootstrap["deployment"]
+  values = {
+    unique_id = "111111111111111111111"
+    name      = "projects/customer-project/serviceAccounts/deployment@customer-project.iam.gserviceaccount.com"
+    email     = "deployment@customer-project.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  override_during = plan
+  target          = google_service_account.bootstrap["observer"]
+  values = {
+    unique_id = "222222222222222222222"
+    name      = "projects/customer-project/serviceAccounts/observer@customer-project.iam.gserviceaccount.com"
+    email     = "observer@customer-project.iam.gserviceaccount.com"
+  }
+}
+
+variables {
+  project_id                        = "customer-project"
+  project_number                    = "123456789012"
+  region                            = "us-central1"
+  bootstrap_id                      = "bsp_019d1234-8abc-7def-8123-456789abc111"
+  braintrust_bridge_service_account = "bootstrap-bridge@bridge-project.iam.gserviceaccount.com"
+  organization_id                   = "123456789"
+  deployment_name                   = "customer"
+}
+
+run "workload_roles_and_grants" {
+  command = plan
+
+  assert {
+    condition = (
+      toset(keys(google_project_iam_custom_role.deployment)) == toset([
+        "read", "services", "kubernetes", "cloudsql_users", "loop_run", "dns",
+        "iam_project", "iam_buckets", "iam_keys", "iam_secrets", "iam_service_accounts", "service_account_create", "service_accounts", "service_identity",
+        "gke", "network", "psa", "sql", "redis", "kms", "storage", "storage_create", "secrets", "secret_create", "loop_secrets", "loop_storage", "firewall"
+      ]) &&
+      toset(keys(google_project_iam_member.deployment)) == toset(keys(google_project_iam_custom_role.deployment)) &&
+      alltrue([for grant in google_project_iam_member.deployment :
+        grant.project == "customer-project" && grant.member == "serviceAccount:deployment@customer-project.iam.gserviceaccount.com"
+      ]) &&
+      google_project_iam_member.observer.member == "serviceAccount:observer@customer-project.iam.gserviceaccount.com"
+    )
+    error_message = "Only Deployment receives the workload roles, and Observer retains its separate identity."
+  }
+  assert {
+    condition = alltrue([for role in values(google_project_iam_custom_role.deployment) :
+      length(role.permissions) > 0 && length(role.permissions) == length(distinct(role.permissions)) &&
+      alltrue([for permission in role.permissions : !strcontains(permission, "*")])
+    ])
+    error_message = "Every workload role must use explicit, nonempty, unique permissions."
+  }
+  assert {
+    condition = (
+      contains(google_project_iam_custom_role.deployment["service_account_create"].permissions, "iam.serviceAccounts.create") &&
+      contains(google_project_iam_custom_role.deployment["service_accounts"].permissions, "iam.serviceAccounts.enable") &&
+      contains(google_project_iam_custom_role.deployment["service_accounts"].permissions, "iam.serviceAccounts.disable") &&
+      contains(google_project_iam_custom_role.deployment["cloudsql_users"].permissions, "cloudsql.users.create") &&
+      contains(google_project_iam_custom_role.deployment["redis"].permissions, "redis.instances.updateAuth") &&
+      contains(google_project_iam_custom_role.deployment["redis"].permissions, "redis.instances.getAuthString") &&
+      contains(google_project_iam_custom_role.deployment["dns"].permissions, "dns.networks.bindPrivateDNSZone") &&
+      contains(google_project_iam_custom_role.deployment["network"].permissions, "compute.networks.updatePolicy")
+    )
+    error_message = "Workload roles must cover the reviewed account recovery, initial SQL, Redis AUTH, private DNS, and network dependencies."
+  }
+  assert {
+    condition = length(setintersection(toset(flatten([for name, role in google_project_iam_custom_role.deployment : tolist(role.permissions) if !startswith(name, "loop_") && !startswith(name, "iam_")])), toset([
+      "iam.serviceAccounts.getAccessToken", "iam.serviceAccounts.getOpenIdToken", "iam.serviceAccounts.signBlob", "iam.serviceAccounts.signJwt",
+      "iam.serviceAccounts.implicitDelegation", "iam.serviceAccountKeys.create", "iam.serviceAccountKeys.upload",
+      "container.clusters.getCredentials", "container.pods.exec", "container.pods.attach", "container.pods.portForward", "container.pods.getLogs",
+      "container.pods.proxy", "container.nodes.proxy", "container.serviceAccounts.createToken", "container.clusterRoles.bind", "container.clusterRoles.escalate",
+      "container.roles.bind", "container.roles.escalate", "storage.objects.get", "storage.objects.create", "storage.objects.update", "storage.objects.delete",
+      "storage.hmacKeys.create", "cloudkms.cryptoKeyVersions.destroy", "cloudkms.cryptoKeyVersions.update", "cloudkms.cryptoKeyVersions.restore",
+      "cloudkms.cryptoKeyVersions.useToDecrypt", "cloudkms.cryptoKeyVersions.useToEncrypt", "logging.logEntries.list", "logging.privateLogEntries.list",
+      "serviceusage.services.disable", "serviceusage.services.enable", "cloudquotas.quotas.update", "cloudsql.instances.executeSql", "cloudsql.instances.login",
+      "cloudsql.users.update", "cloudsql.instances.restoreBackup", "secretmanager.secrets.setIamPolicy", "storage.buckets.setIamPolicy",
+      "cloudkms.cryptoKeys.setIamPolicy", "iam.serviceAccounts.setIamPolicy", "resourcemanager.projects.setIamPolicy",
+      "iam.roles.create", "iam.roles.update", "iam.roles.delete", "iam.roles.undelete"
+    ]))) == 0
+    error_message = "Normal workload roles must exclude token minting, sessions, logs, object payloads, destructive keys, quota writes, and unsupported SQL paths."
+  }
+  assert {
+    condition = (
+      length(google_project_iam_custom_role.license) == 0 && length(google_secret_manager_secret_iam_member.license) == 0 &&
+      !output.bootstrap.issuable && !output.bootstrap.machine_execution_supported
+    )
+    error_message = "Provisional role definitions must not advertise live execution or unrequested license access."
+  }
+  assert {
+    condition = alltrue([for name, role in google_project_iam_custom_role.deployment :
+      alltrue([for permission in role.permissions : !endswith(permission, ".setIamPolicy")]) if !startswith(name, "iam_") && name != "dns"
+    ])
+    error_message = "Only the IAM management roles, and the unchanged Loop DNS role, can change IAM policies."
+  }
+  assert {
+    condition = alltrue([for name in ["iam_project", "iam_buckets", "iam_keys", "iam_secrets", "iam_service_accounts"] :
+      strcontains(google_project_iam_member.deployment[name].condition[0].expression, "modifiedGrantsByRole")
+    ])
+    error_message = "Every IAM management grant must limit the roles that the deployer can grant."
+  }
+  assert {
+    condition = (
+      strcontains(google_project_iam_member.deployment["iam_service_accounts"].condition[0].expression, "/serviceAccounts/111111111111111111111") &&
+      strcontains(google_project_iam_member.deployment["iam_service_accounts"].condition[0].expression, "/serviceAccounts/222222222222222222222") &&
+      strcontains(google_project_iam_member.deployment["service_accounts"].condition[0].expression, "/serviceAccounts/111111111111111111111") &&
+      !strcontains(google_project_iam_member.deployment["iam_project"].condition[0].expression, "roles/owner") &&
+      strcontains(google_project_iam_member.deployment["iam_project"].condition[0].expression, "roles/container.defaultNodeServiceAccount")
+    )
+    error_message = "IAM management grants must exclude the bootstrap accounts and allow only the node roles on the project."
+  }
+  assert {
+    condition = alltrue([for name in ["gke", "network", "psa", "sql", "redis", "kms", "storage", "storage_create", "secrets", "secret_create", "loop_secrets", "loop_storage"] :
+      strcontains(google_project_iam_member.deployment[name].condition[0].expression, "customer-") ||
+      strcontains(google_project_iam_member.deployment[name].condition[0].expression, "customer-${substr(sha256("customer"), 0, 6)}-")
+    ]) && strcontains(google_project_iam_member.deployment["firewall"].condition[0].expression, "global/firewalls/customer-${substr(sha256("customer"), 0, 6)}-")
+    error_message = "Data plane grants must have name conditions on deployment_name."
+  }
+  assert {
+    condition = alltrue([for name in ["read", "services", "kubernetes", "cloudsql_users", "loop_run", "dns", "service_account_create", "service_identity"] :
+      length(google_project_iam_member.deployment[name].condition) == 0
+    ])
+    error_message = "Project-wide grants have no conditions."
+  }
+}
+
+run "name_conditions_off" {
+  command = plan
+
+  variables {
+    deployment_name        = null
+    enable_name_conditions = false
+  }
+
+  assert {
+    condition = alltrue([for name in ["gke", "network", "psa", "sql", "redis", "storage_create", "secret_create"] :
+      length(google_project_iam_member.deployment[name].condition) == 0
+    ]) && length(google_project_iam_member.deployment["firewall"].condition) == 0
+    error_message = "Without name conditions, the data plane grants have no name terms."
+  }
+
+  assert {
+    condition = (
+      strcontains(google_project_iam_member.deployment["iam_project"].condition[0].expression, "modifiedGrantsByRole") &&
+      strcontains(google_project_iam_member.deployment["iam_buckets"].condition[0].expression, "modifiedGrantsByRole") &&
+      !strcontains(google_project_iam_member.deployment["iam_buckets"].condition[0].expression, "startsWith") &&
+      alltrue([for suffix in ["-tls-seed", "-server-tls", "-client-tls"] :
+        strcontains(google_project_iam_member.deployment["loop_secrets"].condition[0].expression, suffix)
+      ]) &&
+      strcontains(google_project_iam_member.deployment["storage"].condition[0].expression, "storage.googleapis.com/Bucket")
+    )
+    error_message = "Without name conditions, the role limits and the bootstrap exclusions stay."
+  }
+}
+
+run "reject_name_conditions_without_name" {
+  command = plan
+
+  variables {
+    deployment_name = null
+  }
+
+  expect_failures = [var.enable_name_conditions]
+}
+
+run "observer_health_without_workload_configuration" {
+  command = plan
+  assert {
+    condition = (
+      alltrue([for permission in google_project_iam_custom_role.foundation["observer"].permissions :
+        endswith(permission, ".get") || endswith(permission, ".list")
+      ]) &&
+      alltrue([for permission in google_project_iam_custom_role.foundation["observer"].permissions :
+        !startswith(permission, "container.") || contains(["container.clusters.get", "container.clusters.list", "container.operations.get"], permission)
+      ]) &&
+      length(setintersection(toset(google_project_iam_custom_role.foundation["observer"].permissions), toset([
+        "storage.objects.get", "secretmanager.versions.access", "redis.instances.getAuthString", "cloudsql.users.list", "iam.serviceAccounts.getAccessToken",
+        "logging.logEntries.list", "logging.privateLogEntries.list", "logging.views.access", "container.pods.get", "container.pods.getStatus",
+        "container.deployments.get", "container.statefulSets.get", "container.replicaSets.get", "container.configMaps.get", "container.secrets.get"
+      ]))) == 0 &&
+      contains(google_project_iam_custom_role.foundation["observer"].permissions, "monitoring.timeSeries.list") &&
+      contains(google_project_iam_custom_role.foundation["observer"].permissions, "compute.backendServices.get") &&
+      contains(google_project_iam_custom_role.foundation["observer"].permissions, "cloudsql.instances.get") &&
+      contains(google_project_iam_custom_role.foundation["observer"].permissions, "monitoring.alertPolicies.get")
+    )
+    error_message = "Observer health must use approved cloud APIs and metrics without workload specifications, credentials, payloads, or logs."
+  }
+}
+
+run "loop_compatibility_without_interactive_access" {
+  command = plan
+  assert {
+    condition = alltrue([for permission in [
+      "container.statefulSets.create", "container.jobs.create", "container.daemonSets.create", "container.clusterRoles.create", "container.clusterRoleBindings.create",
+      "container.customResourceDefinitions.create", "container.thirdPartyObjects.create", "container.validatingWebhookConfigurations.create",
+      "container.mutatingWebhookConfigurations.create", "container.apiServices.create", "container.nodes.update", "container.pods.delete",
+      "container.pods.evict", "container.statefulSets.getScale", "container.statefulSets.updateScale", "container.endpointSlices.list", "container.leases.update", "container.persistentVolumeClaims.create"
+    ] : contains(google_project_iam_custom_role.deployment["kubernetes"].permissions, permission)])
+    error_message = "Loop retains related worker lifecycle capabilities without a blanket cluster-admin or interactive grant."
+  }
+  assert {
+    condition = (
+      alltrue([for permission in ["run.jobs.create", "run.jobs.update", "run.jobs.delete", "run.jobs.run", "run.executions.get", "run.operations.get"] :
+        contains(google_project_iam_custom_role.deployment["loop_run"].permissions, permission)
+      ]) &&
+      alltrue([for permission in google_project_iam_custom_role.deployment["loop_run"].permissions : startswith(permission, "run.")]) &&
+      length(google_project_iam_member.deployment["loop_run"].condition) == 0
+    )
+    error_message = "Loop installation requires Cloud Run job lifecycle permissions, limited to the Cloud Run API."
+  }
+  assert {
+    condition = (
+      google_project_iam_member.deployment["loop_secrets"].condition[0].title == "module_loop_tls_secrets" &&
+      strcontains(google_project_iam_member.deployment["loop_secrets"].condition[0].expression, "projects/123456789012/secrets/customer-${substr(sha256("customer"), 0, 6)}-loop-") &&
+      strcontains(google_project_iam_member.deployment["loop_secrets"].condition[0].expression, "projects/123456789012/secrets/customer-loop-client-tls") &&
+      !strcontains(google_project_iam_member.deployment["loop_secrets"].condition[0].expression, "postgres") &&
+      !contains(google_project_iam_custom_role.deployment["loop_secrets"].permissions, "secretmanager.secrets.setIamPolicy") &&
+      contains(google_project_iam_custom_role.deployment["loop_secrets"].permissions, "secretmanager.versions.add")
+    )
+    error_message = "Loop TLS secret administration must be limited to the Loop TLS secret names. Its IAM grants are in the IAM management group."
+  }
+  assert {
+    condition = (
+      toset(google_project_iam_custom_role.deployment["loop_storage"].permissions) == toset(["storage.objects.delete"]) &&
+      google_project_iam_member.deployment["loop_storage"].condition[0].title == "module_loop_checkpoint_objects" &&
+      strcontains(google_project_iam_member.deployment["loop_storage"].condition[0].expression, "storage.googleapis.com/Object") &&
+      strcontains(google_project_iam_member.deployment["loop_storage"].condition[0].expression, "-sandbox-filesystems-")
+    )
+    error_message = "Loop checkpoint removal permits object deletion only within the Loop checkpoint bucket, without object reads or writes."
+  }
+}
+
+run "destination_and_secret_conditions" {
+  command = plan
+  assert {
+    condition = (
+      google_project_iam_member.deployment["storage"].condition[0].title == "exclude_bootstrap_buckets" &&
+      strcontains(google_project_iam_member.deployment["storage"].condition[0].expression, "projects/_/buckets/${google_storage_bucket.state.name}") &&
+      strcontains(google_project_iam_member.deployment["storage"].condition[0].expression, "projects/_/buckets/${google_storage_bucket.evidence.name}") &&
+      google_project_iam_member.deployment["kms"].condition[0].title == "exclude_bootstrap_keys" &&
+      google_project_iam_member.deployment["secrets"].condition[0].title == "module_postgres_secrets" &&
+      strcontains(google_project_iam_member.deployment["secrets"].condition[0].expression, "-postgres-password") &&
+      strcontains(google_project_iam_member.deployment["secrets"].condition[0].expression, "SecretVersion") &&
+      strcontains(google_project_iam_member.deployment["secret_create"].condition[0].expression, "projects/123456789012/secrets/customer-") &&
+      toset(google_project_iam_custom_role.deployment["secret_create"].permissions) == toset(["secretmanager.secrets.create"])
+    )
+    error_message = "Direct workload grants must exclude bootstrap buckets and keys and scope managed secret access separately from project-level creation."
+  }
+}
+
+run "existing_key_exclusion_paths" {
+  command = plan
+  variables {
+    state_storage    = { location = "US", kms_key = "projects/key-project/locations/us/keyRings/customer/cryptoKeys/state" }
+    evidence_storage = { location = "US", kms_key = "projects/key-project/locations/us/keyRings/customer/cryptoKeys/evidence" }
+  }
+  override_data {
+    target = data.google_kms_crypto_key.existing_storage["projects/key-project/locations/us/keyRings/customer/cryptoKeys/state"]
+    values = { purpose = "ENCRYPT_DECRYPT", primary = [{ name = "key-version", state = "ENABLED" }] }
+  }
+  override_data {
+    target = data.google_kms_crypto_key.existing_storage["projects/key-project/locations/us/keyRings/customer/cryptoKeys/evidence"]
+    values = { purpose = "ENCRYPT_DECRYPT", primary = [{ name = "key-version", state = "ENABLED" }] }
+  }
+  assert {
+    condition = (
+      strcontains(google_project_iam_member.deployment["kms"].condition[0].expression, "/locations/us/keyRings/customer/cryptoKeys/state") &&
+      strcontains(google_project_iam_member.deployment["kms"].condition[0].expression, "/locations/us/keyRings/customer/cryptoKeys/evidence")
+    )
+    error_message = "Bootstrap key exclusions must follow selected existing key paths."
+  }
+}
+
+run "exact_license_grants" {
+  command = plan
+  variables {
+    license_secrets = [
+      "projects/customer-project/secrets/brainstore-license-key",
+      "projects/123456789012/secrets/second-license",
+    ]
+  }
+  assert {
+    condition = (
+      length(google_secret_manager_secret_iam_member.license) == 2 &&
+      toset(keys(google_project_iam_custom_role.license)) == toset(["customer-project"]) &&
+      alltrue([for role in google_project_iam_custom_role.license :
+        toset(role.permissions) == toset(["secretmanager.secrets.get", "secretmanager.secrets.getIamPolicy", "secretmanager.versions.get", "secretmanager.versions.access"])
+      ]) &&
+      alltrue([for ref, grant in google_secret_manager_secret_iam_member.license :
+        grant.secret_id == ref && grant.member == "serviceAccount:deployment@customer-project.iam.gserviceaccount.com"
+      ]) &&
+      !strcontains(google_project_iam_member.deployment["iam_secrets"].condition[0].expression, "brainstore-license-key")
+    )
+    error_message = "License grants must be read-only on exact references. The IAM management grants can give the Loop installer read access on the exact secrets."
+  }
+}
+
+run "reject_license_version" {
+  command = plan
+  variables { license_secrets = ["projects/customer-project/secrets/license/versions/latest"] }
+  expect_failures = [var.license_secrets]
+}
+
+run "reject_license_in_loop_tls_namespace" {
+  command = plan
+  variables { license_secrets = ["projects/123456789012/secrets/braintrust-server-tls"] }
+  expect_failures = [var.license_secrets]
+}
+
+run "reject_license_in_managed_secret_namespace" {
+  command = plan
+  variables { license_secrets = ["projects/123456789012/secrets/braintrust-postgres-password"] }
+  expect_failures = [var.license_secrets]
+}
+
+run "reject_malformed_license" {
+  command = plan
+  variables { license_secrets = ["license"] }
+  expect_failures = [var.license_secrets]
+}
+
+run "worker_dns_roles_for_the_data_plane" {
+  command = plan
+
+  assert {
+    condition = (
+      toset(keys(google_project_iam_custom_role.worker_dns)) == toset(["dns_list", "dns_records"]) &&
+      alltrue([for key, role in google_project_iam_custom_role.worker_dns : startswith(role.role_id, "bt_") && endswith(role.role_id, "_${key}")]) &&
+      google_project_iam_custom_role.worker_dns["dns_list"].permissions == toset(["dns.managedZones.list"]) &&
+      !anytrue([for role in google_project_iam_custom_role.worker_dns : startswith(role.role_id, "braintrustIsolated")])
+    )
+    error_message = "The bootstrap must define its own bt_ DNS roles and no v1 role IDs."
+  }
+}

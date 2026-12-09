@@ -1,0 +1,52 @@
+{
+  "description": "Google service agents and the roles that the bootstrap grants them. {project_number} and {organization_id} are replaced with the customer values.",
+  "primary": {
+    "description": "Agents that the bootstrap creates through the service identity API. Each agent gets its role on the project.",
+    "agents": {
+      "gke": {
+        "service": "container.googleapis.com",
+        "email": "service-{project_number}@container-engine-robot.iam.gserviceaccount.com",
+        "role": "roles/container.serviceAgent"
+      },
+      "redis": {
+        "service": "redis.googleapis.com",
+        "email": "service-{project_number}@cloud-redis.iam.gserviceaccount.com",
+        "role": "roles/redis.serviceAgent"
+      },
+      "networking": {
+        "service": "servicenetworking.googleapis.com",
+        "email": "service-{project_number}@service-networking.iam.gserviceaccount.com",
+        "role": "roles/servicenetworking.serviceAgent"
+      },
+      "dns": {
+        "service": "dns.googleapis.com",
+        "email": "service-{project_number}@gcp-sa-dns.iam.gserviceaccount.com",
+        "role": "roles/dns.serviceAgent"
+      }
+    }
+  },
+  "activation": {
+    "description": "Agents that Google creates when the API is enabled. Each agent gets its role on the project.",
+    "agents": {
+      "compute": {
+        "service": "compute.googleapis.com",
+        "email": "service-{project_number}@compute-system.iam.gserviceaccount.com",
+        "role": "roles/compute.serviceAgent"
+      },
+      "gke_node": {
+        "service": "container.googleapis.com",
+        "email": "service-{project_number}@gcp-sa-gkenode.iam.gserviceaccount.com",
+        "role": "roles/container.defaultNodeServiceAgent"
+      }
+    }
+  },
+  "storage": {
+    "description": "The Cloud Storage agent gets this role on each bootstrap bucket key.",
+    "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  },
+  "pam": {
+    "description": "The PAM agent of the customer organization manages the diagnostics grants. It gets this role on the project.",
+    "email": "service-org-{organization_id}@gcp-sa-pam.iam.gserviceaccount.com",
+    "role": "roles/privilegedaccessmanager.serviceAgent"
+  }
+}

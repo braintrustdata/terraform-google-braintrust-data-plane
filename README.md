@@ -4,7 +4,7 @@ This module is used to create the VPC, Databases, Redis, Storage, IAM, and assoc
 
 ## Managed BYOC v2 bootstrap
 
-The separate [customer bootstrap root](examples/byoc-bootstrap/README.md) prepares a dedicated GCP project for Braintrust-managed BYOC v2.
+The separate [customer bootstrap root](managed-byoc/examples/customer/README.md) prepares a dedicated GCP project for Braintrust-managed BYOC v2.
 Braintrust supplies the customer tfvars file.
 The customer applies that file through the bootstrap root.
 The bootstrap module does not create the data plane.

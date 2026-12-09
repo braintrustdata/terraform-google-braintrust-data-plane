@@ -1,202 +1,142 @@
-# Managed BYOC Bootstrap for GCP
+# GCP BYOC v2 bootstrap module
 
-This directory contains the legacy bootstrap scripts.
-The separate [BYOC v2 customer root](../examples/byoc-bootstrap/README.md) contains the Terraform bootstrap workflow.
+This module prepares an existing dedicated customer project for Braintrust-managed data planes.
+It creates access identities, API configuration, and encrypted storage. It creates no data plane resources.
 
-This directory contains the customer-project bootstrap reference for Braintrust
-managed BYOC on GCP. It prepares the access envelope Braintrust needs before
-Braintrust deploys the data plane.
+The project must belong to a Google Cloud organization. Braintrust does not support projects outside an organization.
+The plan fails if the project has no organization, or if `organization_id` differs from the organization of the project.
 
-## Boundary
+The [customer root](examples/customer/README.md) accepts the Braintrust tfvars file.
+A standalone root can reference this public module through an approved immutable commit:
 
-- Customer owns the dedicated GCP project, billing, organization policies,
-  project IAM controls, audit logs, SIEM exports, and project-level monitoring.
-- Braintrust manages the Braintrust data-plane deployment and platform
-  operation.
-- Customer-managed automation should own only the project/access bootstrap
-  unless otherwise agreed.
-
-## Deployment Flow
-
-1. Customer designates a dedicated GCP project and target region.
-2. Customer runs `setup.sh`, or implements the same end state with an approved
-   internal provisioning process.
-3. Customer reviews quota readiness with `request-quotas.sh`.
-4. Braintrust applies the infra root using
-   `terraform-google-braintrust-data-plane`.
-5. Braintrust applies the app root using
-   `terraform-google-braintrust-gke-app`, consuming the infra-root outputs.
-
-## Bootstrap End State
-
-The standard bootstrap creates or mirrors:
-
-- APIs enabled from `services.json`.
-- Cloud Storage service agent initialized for CMEK-backed GCS buckets.
-- Deployment service account:
-  `braintrust-deploy@<project-id>.iam.gserviceaccount.com`.
-- Support service account:
-  `braintrust-support@<project-id>.iam.gserviceaccount.com`.
-- Secret Manager secret containing the Brainstore license key:
-  `brainstore-license-key`.
-- Project roles in `deployment-roles.json` granted to the deployment service
-  account.
-- Worker roles from `custom-roles/`: `braintrustIsolatedWorkerFirewall` grants
-  the deployment account six firewall permissions; `braintrustIsolatedDnsList`
-  and `braintrustIsolatedDnsRecords` are created for the module to grant to the
-  worker DNS identity.
-- Project roles in `support-roles.json` granted to the support service account.
-  These roles allow approved Braintrust support engineers to inspect and operate
-  the cluster and surrounding managed services. They intentionally do not include
-  GCS object-read roles.
-- `roles/iam.serviceAccountTokenCreator` on the deployment service account for:
-
-  ```text
-  serviceAccount:braintrust-byoc-deploy-bridge@braintrust-byoc-management.iam.gserviceaccount.com
-  ```
-
-- `roles/iam.serviceAccountTokenCreator` on the support service account for:
-
-  ```text
-  group:byoc-support@braintrustdata.com
-  ```
-
-Do not create a workload identity pool in the customer project for the standard
-Braintrust managed BYOC pattern. Braintrust maintains the AWS-to-GCP Workload
-Identity Federation bridge in the Braintrust-owned
-`braintrust-byoc-management` project.
-
-The standard bootstrap already grants `roles/resourcemanager.projectIamAdmin`,
-which lets the deployment identity grant itself these project roles. The explicit
-bindings make the service permissions directly available without increasing
-what the deployment identity can already authorize for itself.
-Firewall writes remain project-scoped, not limited by rule name or target tag.
-
-## Setup Script
-
-Run from Cloud Shell or an approved workstation with `gcloud` and `jq`
-installed. The caller must be allowed to enable APIs, create service accounts,
-and manage IAM policies and custom role definitions in the target project.
-
-```bash
-./setup.sh \
-  --project <gcp-project-id> \
-  --license-key <brainstore-license-key>
+```hcl
+source = "git::https://github.com/braintrustdata/terraform-google-braintrust-data-plane.git//managed-byoc?ref=<approved-commit-sha>"
 ```
 
-Preview the project changes without creating resources or changing IAM:
+## Inputs and handoff
 
-```bash
-./setup.sh \
-  --project <gcp-project-id> \
-  --license-key <brainstore-license-key> \
-  --dry-run
-```
+| Required input | Purpose |
+| --- | --- |
+| `project_id`, `project_number` | Existing project and expected numeric identity. |
+| `region` | Deployment region and default bucket location. |
+| `bootstrap_id` | Braintrust-assigned `bsp_` UUIDv7 identifier. |
+| `braintrust_bridge_service_account` | Exact Braintrust account with deployment impersonation access. No default. |
+| `organization_id` | Numeric ID of the organization that contains the project. The PAM service agent of this organization manages diagnostics grants. Run `gcloud projects get-ancestors <project_id>` to find it. |
+| `deployment_name` | Name of the data plane. Required if `enable_name_conditions` is true (default). |
 
-Options:
+Optional inputs control name conditions, the diagnostics approval mode and notifications, the Editor removal, labels, bucket placement, existing keys, license secret references, and quota requests.
+[variables.tf](variables.tf) defines validation and defaults.
+The `bootstrap` output contains resource references for Braintrust, without credentials or secret values.
+The bootstrap supports one data plane in the dedicated project.
 
-| Flag | Default | Purpose |
+## Data plane settings
+
+The data plane module keeps its defaults for deployments without this bootstrap.
+With this bootstrap, set these data plane inputs:
+
+| Input | Value | Reason |
 | --- | --- | --- |
-| `--project` | Required | Target GCP project ID |
-| `--deploy-sa-name` | `braintrust-deploy` | Deployment service account name |
-| `--support-sa-name` | `braintrust-support` | Support service account name |
-| `--automation-sa` | `serviceAccount:braintrust-byoc-deploy-bridge@braintrust-byoc-management.iam.gserviceaccount.com` | Braintrust automation principal |
-| `--support-group` | `byoc-support@braintrustdata.com` | Braintrust support group |
-| `--license-key` | unset | Brainstore license key to store in the customer project Secret Manager |
-| `--license-secret` | `brainstore-license-key` | Secret Manager secret name for the Brainstore license key |
-| `--dry-run` | `false` | Print the API, service account, IAM, and impersonation changes without applying them |
-| `--loop-permissions-only` | `false` | Provision worker IAM only, without changing APIs, accounts, secrets or impersonation |
+| `deploy_service_account_email` | The deployment account | The Loop installer runs as this account. The module then creates no installer account and no `roles/container.admin` grant. |
+| `manage_isolated_worker_firewall_role` | `false` | The deployment account cannot create custom roles. The bootstrap grants the same firewall permissions in its `firewall` role. |
+| `isolated_worker_dns_roles` | `bootstrap.isolated_worker_dns_roles` from the bootstrap output | The bootstrap defines the two DNS roles. Without this input, the module looks for older role names, or uses broader predefined roles. |
+| `loop_runtime_options.grant_license_access` | `false` | The bootstrap grants license read access on the exact `license_secrets`. The deployment account cannot grant `secretAccessor` on the project. |
 
-If the customer mirrors bootstrap with their own provisioning process, use
-`setup.sh`, `services.json`, `deployment-roles.json`, `custom-roles/`, and `support-roles.json`
-as the source of truth for the required end state. The provisioning process must
-also initialize the Cloud Storage service agent for the project; `setup.sh` does
-this with:
+Include the Brainstore license secret in `license_secrets`.
+
+## Resources and access
+
+| Resource | Access |
+| --- | --- |
+| Deployment account | Workload administration in three grant groups (see [Permissions](PERMISSIONS.md)), and separate state, evidence, key metadata, and optional license grants. |
+| Observer account | Cloud health and metrics. The Braintrust support group can impersonate it. |
+| Diagnostics entitlement | PAM grants the diagnostics role to a Braintrust engineer for a maximum of 4 hours. No service account. |
+| Default Compute Engine account | The bootstrap removes `roles/editor` from it, unless `remove_default_compute_editor = false`. |
+| State bucket | Private, versioned, encrypted storage for later data plane operations. |
+| Evidence bucket | Separate private, versioned, encrypted storage. Deployment can create and list objects. |
+| APIs and service agents | Required services and Google-managed identities for later deployment. |
+
+The customer credentials require API, service account, custom role, project IAM, bucket, KMS, and PAM entitlement administration for the declared resources.
+Service Usage and Resource Manager access must exist before the first apply.
+External key projects also require custom role and project IAM access, plus policy access on the selected resources.
+License secrets and external project APIs must already exist.
+
+[Permissions](PERMISSIONS.md) describes the grants and their limits.
+[Service agents](SERVICE_AGENTS.md) describes API preparation and resource ownership.
+
+## Storage
+
+`state_storage` and `evidence_storage` independently accept `location`, `data_locations`, and `kms_key`.
+Location defaults to `region`. Configurable dual-region placement requires two supported regions.
+The [location catalog](data/storage-locations.json) defines accepted combinations.
+
+Each bucket uses a separate module-created KMS key unless an existing key is supplied.
+An existing key requires a full CryptoKey reference, symmetric encryption, and an enabled primary version.
+Its location must match the bucket location. `EU` maps to `europe`. Global keys are unsupported.
+The Storage service agent receives encryption access. Deployment receives key metadata access only.
+Existing objects still require their original keys after a default key change.
+
+The customer controls this bootstrap root's backend separately from these buckets.
+The [customer setup](examples/customer/README.md#setup) covers the optional backend.
+
+Terraform waits 60 seconds after creation or an update of either storage role before it applies the bucket grants.
+The delay uses the `hashicorp/time` provider and repeats after either role changes or requires replacement.
+Later applies without role changes do not repeat the delay.
+The delay reduces role propagation failures, but GCP can require more time.
+
+## Quotas
+
+Quota requests default to disabled.
+`request_quotas = true` requires a customer `quota_contact_email` with quota update permission.
+Default regional targets are 500 C4 vCPUs and 22,500 GB of Local SSD.
+`quota_preferences` replaces those targets.
+
+Terraform can request decreases after input changes.
+The output separates requested values, granted values, and pending status. Apply success does not guarantee capacity.
+Existing preferences require import before management.
+The customer provider pins version `8.4.0`, which retains quota preferences in Google Cloud after Terraform removal.
+
+## Procedure for the retention handoff
+
+Buckets and module-created keys use `ABANDON`. APIs remain enabled after removal.
+Key and platform IAM grants use `prevent_destroy` while their resource configuration remains present.
+Module removal removes those guards, so retained resources require an explicit grant handoff.
+
+1. Stop Braintrust operations for this bootstrap.
+2. Record the retained buckets, keys, historical key dependencies, and platform grants.
+3. Preserve the bootstrap state and its history.
+4. From the repository root, review the grant addresses below.
 
 ```bash
-gcloud storage service-agent --project <gcp-project-id>
+terraform -chdir=managed-byoc/examples/customer state rm -dry-run \
+  'module.bootstrap.google_kms_crypto_key_iam_member.storage_service_agent' \
+  'module.bootstrap.google_project_iam_member.service_agents'
 ```
 
-## Worker permissions for existing deployments
-
-For an existing deployment, run as the project IAM owner before enabling workers:
+5. Remove those grants from Terraform state without a cloud revocation.
 
 ```bash
-./setup.sh --project <project-id> --loop-permissions-only --dry-run
-./setup.sh --project <project-id> --loop-permissions-only
+terraform -chdir=managed-byoc/examples/customer state rm \
+  'module.bootstrap.google_kms_crypto_key_iam_member.storage_service_agent' \
+  'module.bootstrap.google_project_iam_member.service_agents'
+terraform -chdir=managed-byoc/examples/customer plan -destroy -var-file=customer.tfvars
 ```
 
-Add `--deploy-sa-name <account-name>` for a custom account, then run the normal
-Terraform plan and apply. The data-plane module discovers the DNS roles
-automatically; no role IDs or Terraform state commands are needed.
+6. Review the destroy plan before module removal.
+7. Retain the encryption keys and grants that retained objects require.
 
-Existing deployments can keep using their legacy DNS roles until bootstrap is
-run. On upgrade, Terraform relinquishes ownership of those definitions without
-deleting them. Bootstrap owns the shared DNS role definitions; the deployment
-identity needs no DNS role create, update, delete or undelete permissions.
-`isolated_worker_dns_roles` remains available for custom role names.
+Other roots require their actual module addresses.
+A later apply can manage the grants again. Retained resources require import before reuse.
+[Access control](ACCESS.md) covers revocation without bootstrap removal.
 
-Set `deploy_service_account_email` to let the data-plane module manage a
-deployment-specific firewall role using bootstrap's permission definition.
-The grant is applied before worker firewall changes. Leave the input unset when
-bootstrap already grants access. Creating or changing role definitions still
-requires IAM custom-role administration.
+## Validation status
 
-Use `moved` blocks for caller-owned role or grant addresses. A moved broad grant
-is replaced with create-before-destroy so the narrow role is created and granted
-first. Firewall ownership does not affect DNS role discovery or grants.
-Existing `roles/compute.securityAdmin` and `roles/iam.roleAdmin` grants are not
-revoked automatically; remove their old resources after reviewing the plan.
-Publishing an updated role list alone does not change project IAM.
-
-The script is safe to re-run. It skips existing service accounts, re-applies IAM
-bindings idempotently, and only adds a new Brainstore license secret version if
-the latest version differs from the provided `--license-key` value.
-
-## Quota Review
-
-New GCP projects may need quota increases for the recommended GKE Autopilot
-Brainstore machine family and Local SSD. Review quotas before deployment:
+Local tests use mock providers. Live permission, revocation, and lifecycle acceptance remain incomplete.
+The output reports `issuable = false`, `machine_execution_supported = false`, and `diagnostics_activation_supported = true`.
+Live tests of the IAM management role limits and the data plane name conditions remain incomplete.
+[Design limits](DESIGN.md) lists the remaining checks.
 
 ```bash
-./request-quotas.sh --project <gcp-project-id> --region <gcp-region> list
-./request-quotas.sh --project <gcp-project-id> --region <gcp-region> request
+mise run lint
+mise run validate
+mise run test
 ```
-
-Desired values live in `quota-config.json`. The default config follows the
-recommended Braintrust GKE app setting. To review a different machine family,
-create `quota-config.override.json` in this directory.
-
-## App-Root Contract
-
-This module now exports the values expected by
-`terraform-google-braintrust-gke-app`, including:
-
-- project, region, deployment name, labels, and namespace
-- GCS bucket names
-- GKE workload identity service accounts
-- GCS HMAC credentials
-- Postgres and Redis connection URLs
-- GKE cluster name and endpoint metadata
-
-The app root should read these outputs from the infra root state and pass them
-directly into `terraform-google-braintrust-gke-app`.
-
-## Handoff Values
-
-After bootstrap, provide Braintrust:
-
-- GCP project ID
-- target deployment region
-- deployment service account email
-- support service account email
-- relevant organization policies or IAM Deny policies that may affect GKE, Cloud
-  SQL, Redis, GCS, IAM, DNS, load balancing, or support access
-
-### Automatic Loop installation
-
-Automatic Loop installation adds `roles/run.developer` to the deployment roles.
-Reapply this bootstrap before enabling it on an existing deployment; see
-[Loop setup](../ISOLATED_WORKERS.md#enable-loop).
-Set `loop_runtime_options.installer_service_account_email` to the deployment account to reuse it for
-installation without granting Kubernetes administration to a separate installer.

@@ -1,0 +1,468 @@
+{
+  "groups": {
+    "project_wide": "Project-wide grants. GCP checks these requests only on the project, or the API does not support conditions. Both modes.",
+    "iam_management": "IAM management grants. The deployer can grant only the roles that the data-plane module grants. Normal mode only.",
+    "data_plane": "Data plane grants. Name conditions limit them to the resources of deployment_name. Both modes."
+  },
+  "roles": {
+    "read": {
+      "group": "project_wide",
+      "description": "Reads that a name condition cannot match: operation polling, project reads, and service account reads. No object, secret, log, or Kubernetes reads.",
+      "permissions": [
+        "compute.globalOperations.get",
+        "compute.instanceGroupManagers.list",
+        "compute.projects.get",
+        "compute.regionOperations.get",
+        "container.operations.get",
+        "iam.roles.get",
+        "iam.serviceAccounts.get",
+        "iam.serviceAccounts.getIamPolicy",
+        "redis.operations.get",
+        "resourcemanager.projects.get",
+        "resourcemanager.projects.getIamPolicy",
+        "servicenetworking.operations.get",
+        "servicenetworking.services.get"
+      ]
+    },
+    "services": {
+      "group": "project_wide",
+      "description": "API status, operation waits, and quota-project consumption. No API enablement or quota writes.",
+      "permissions": [
+        "serviceusage.operations.get",
+        "serviceusage.services.get",
+        "serviceusage.services.list",
+        "serviceusage.services.use"
+      ]
+    },
+    "kubernetes": {
+      "group": "project_wide",
+      "description": "Terraform and Helm lifecycle of Kubernetes objects, including the Loop worker resources. No interactive session or log permissions.",
+      "permissions": [
+        "container.apiServices.create",
+        "container.apiServices.delete",
+        "container.apiServices.get",
+        "container.apiServices.list",
+        "container.apiServices.update",
+        "container.backendConfigs.create",
+        "container.backendConfigs.delete",
+        "container.backendConfigs.get",
+        "container.backendConfigs.list",
+        "container.backendConfigs.update",
+        "container.clusterRoleBindings.create",
+        "container.clusterRoleBindings.delete",
+        "container.clusterRoleBindings.get",
+        "container.clusterRoleBindings.list",
+        "container.clusterRoleBindings.update",
+        "container.clusterRoles.create",
+        "container.clusterRoles.delete",
+        "container.clusterRoles.get",
+        "container.clusterRoles.list",
+        "container.clusterRoles.update",
+        "container.configMaps.create",
+        "container.configMaps.delete",
+        "container.configMaps.get",
+        "container.configMaps.list",
+        "container.configMaps.update",
+        "container.cronJobs.create",
+        "container.cronJobs.delete",
+        "container.cronJobs.get",
+        "container.cronJobs.list",
+        "container.cronJobs.update",
+        "container.customResourceDefinitions.create",
+        "container.customResourceDefinitions.delete",
+        "container.customResourceDefinitions.get",
+        "container.customResourceDefinitions.list",
+        "container.customResourceDefinitions.update",
+        "container.daemonSets.create",
+        "container.daemonSets.delete",
+        "container.daemonSets.get",
+        "container.daemonSets.list",
+        "container.daemonSets.update",
+        "container.deployments.create",
+        "container.deployments.delete",
+        "container.deployments.get",
+        "container.deployments.list",
+        "container.deployments.update",
+        "container.endpointSlices.get",
+        "container.endpointSlices.list",
+        "container.horizontalPodAutoscalers.create",
+        "container.horizontalPodAutoscalers.delete",
+        "container.horizontalPodAutoscalers.get",
+        "container.horizontalPodAutoscalers.list",
+        "container.horizontalPodAutoscalers.update",
+        "container.ingresses.create",
+        "container.ingresses.delete",
+        "container.ingresses.get",
+        "container.ingresses.list",
+        "container.ingresses.update",
+        "container.jobs.create",
+        "container.jobs.delete",
+        "container.jobs.get",
+        "container.jobs.list",
+        "container.jobs.update",
+        "container.leases.create",
+        "container.leases.delete",
+        "container.leases.get",
+        "container.leases.list",
+        "container.leases.update",
+        "container.managedCertificates.create",
+        "container.managedCertificates.delete",
+        "container.managedCertificates.get",
+        "container.managedCertificates.list",
+        "container.managedCertificates.update",
+        "container.mutatingWebhookConfigurations.create",
+        "container.mutatingWebhookConfigurations.delete",
+        "container.mutatingWebhookConfigurations.get",
+        "container.mutatingWebhookConfigurations.list",
+        "container.mutatingWebhookConfigurations.update",
+        "container.namespaces.create",
+        "container.namespaces.delete",
+        "container.namespaces.get",
+        "container.namespaces.list",
+        "container.namespaces.update",
+        "container.networkPolicies.create",
+        "container.networkPolicies.delete",
+        "container.networkPolicies.get",
+        "container.networkPolicies.list",
+        "container.networkPolicies.update",
+        "container.nodes.get",
+        "container.nodes.list",
+        "container.nodes.update",
+        "container.persistentVolumeClaims.create",
+        "container.persistentVolumeClaims.delete",
+        "container.persistentVolumeClaims.get",
+        "container.persistentVolumeClaims.list",
+        "container.persistentVolumeClaims.update",
+        "container.persistentVolumes.get",
+        "container.persistentVolumes.list",
+        "container.podDisruptionBudgets.create",
+        "container.podDisruptionBudgets.delete",
+        "container.podDisruptionBudgets.get",
+        "container.podDisruptionBudgets.list",
+        "container.podDisruptionBudgets.update",
+        "container.pods.create",
+        "container.pods.delete",
+        "container.pods.evict",
+        "container.pods.get",
+        "container.pods.list",
+        "container.pods.update",
+        "container.replicaSets.get",
+        "container.replicaSets.list",
+        "container.roleBindings.create",
+        "container.roleBindings.delete",
+        "container.roleBindings.get",
+        "container.roleBindings.list",
+        "container.roleBindings.update",
+        "container.roles.create",
+        "container.roles.delete",
+        "container.roles.get",
+        "container.roles.list",
+        "container.roles.update",
+        "container.secrets.create",
+        "container.secrets.delete",
+        "container.secrets.get",
+        "container.secrets.list",
+        "container.secrets.update",
+        "container.serviceAccounts.create",
+        "container.serviceAccounts.delete",
+        "container.serviceAccounts.get",
+        "container.serviceAccounts.list",
+        "container.serviceAccounts.update",
+        "container.services.create",
+        "container.services.delete",
+        "container.services.get",
+        "container.services.list",
+        "container.services.update",
+        "container.statefulSets.create",
+        "container.statefulSets.delete",
+        "container.statefulSets.get",
+        "container.statefulSets.getScale",
+        "container.statefulSets.list",
+        "container.statefulSets.update",
+        "container.statefulSets.updateScale",
+        "container.storageClasses.create",
+        "container.storageClasses.delete",
+        "container.storageClasses.get",
+        "container.storageClasses.list",
+        "container.storageClasses.update",
+        "container.thirdPartyObjects.create",
+        "container.thirdPartyObjects.delete",
+        "container.thirdPartyObjects.get",
+        "container.thirdPartyObjects.list",
+        "container.thirdPartyObjects.update",
+        "container.validatingWebhookConfigurations.create",
+        "container.validatingWebhookConfigurations.delete",
+        "container.validatingWebhookConfigurations.get",
+        "container.validatingWebhookConfigurations.list",
+        "container.validatingWebhookConfigurations.update"
+      ]
+    },
+    "cloudsql_users": {
+      "group": "project_wide",
+      "description": "The Cloud SQL user API. It does not support conditions.",
+      "permissions": [
+        "cloudsql.users.create",
+        "cloudsql.users.delete",
+        "cloudsql.users.list"
+      ]
+    },
+    "loop_run": {
+      "group": "project_wide",
+      "description": "Loop installer Cloud Run job lifecycle. The job runs as Deployment.",
+      "permissions": [
+        "run.executions.get",
+        "run.executions.list",
+        "run.jobs.create",
+        "run.jobs.delete",
+        "run.jobs.get",
+        "run.jobs.list",
+        "run.jobs.run",
+        "run.jobs.runWithOverrides",
+        "run.jobs.update",
+        "run.operations.get"
+      ]
+    },
+    "dns": {
+      "group": "project_wide",
+      "description": "Private DNS for Loop discovery. Braintrust public endpoint DNS is separate. Unchanged until the Loop v2 review.",
+      "permissions": [
+        "dns.changes.create",
+        "dns.changes.get",
+        "dns.managedZones.create",
+        "dns.managedZones.delete",
+        "dns.managedZones.get",
+        "dns.managedZones.getIamPolicy",
+        "dns.managedZones.setIamPolicy",
+        "dns.managedZones.update",
+        "dns.networks.bindPrivateDNSZone",
+        "dns.resourceRecordSets.create",
+        "dns.resourceRecordSets.delete",
+        "dns.resourceRecordSets.list",
+        "dns.resourceRecordSets.update"
+      ]
+    },
+    "iam_project": {
+      "group": "iam_management",
+      "description": "Project IAM grants. The grant condition allows only the node roles and the Loop DNS list role.",
+      "permissions": [
+        "resourcemanager.projects.setIamPolicy"
+      ]
+    },
+    "iam_buckets": {
+      "group": "iam_management",
+      "description": "Bucket IAM grants on the data plane buckets. The grant condition allows only the storage roles that the data-plane module grants.",
+      "permissions": [
+        "storage.buckets.setIamPolicy"
+      ]
+    },
+    "iam_keys": {
+      "group": "iam_management",
+      "description": "Key IAM grants on the data plane keys. The grant condition allows only cryptoKeyEncrypterDecrypter.",
+      "permissions": [
+        "cloudkms.cryptoKeys.setIamPolicy"
+      ]
+    },
+    "iam_secrets": {
+      "group": "iam_management",
+      "description": "Secret IAM grants on the data plane secrets and the exact license secrets. The grant condition allows only secretAccessor and secretVersionAdder.",
+      "permissions": [
+        "secretmanager.secrets.setIamPolicy"
+      ]
+    },
+    "iam_service_accounts": {
+      "group": "iam_management",
+      "description": "Service account IAM grants. The grant condition allows only the Workload Identity, token, and service account user roles, and excludes the bootstrap accounts.",
+      "permissions": [
+        "iam.serviceAccounts.setIamPolicy"
+      ]
+    },
+    "service_account_create": {
+      "group": "iam_management",
+      "description": "Service account creation. GCP checks it on the project, so a condition cannot limit it.",
+      "permissions": [
+        "iam.serviceAccounts.create"
+      ]
+    },
+    "service_accounts": {
+      "group": "iam_management",
+      "description": "Service account lifecycle and actAs. The grant condition excludes the bootstrap accounts.",
+      "permissions": [
+        "iam.serviceAccounts.actAs",
+        "iam.serviceAccounts.delete",
+        "iam.serviceAccounts.disable",
+        "iam.serviceAccounts.enable",
+        "iam.serviceAccounts.update"
+      ]
+    },
+    "service_identity": {
+      "group": "iam_management",
+      "description": "Creation of the Google service agents, for example for Cloud SQL and Secret Manager.",
+      "permissions": [
+        "serviceusage.services.generateServiceIdentity"
+      ]
+    },
+    "gke": {
+      "group": "data_plane",
+      "description": "Cluster and node pool lifecycle. No legacy cluster credentials.",
+      "permissions": [
+        "container.clusters.connect",
+        "container.clusters.create",
+        "container.clusters.delete",
+        "container.clusters.get",
+        "container.clusters.update"
+      ]
+    },
+    "network": {
+      "group": "data_plane",
+      "description": "Same-project network lifecycle. No firewall, Shared VPC, general route, VPN, or peering administration.",
+      "permissions": [
+        "compute.addresses.createInternal",
+        "compute.addresses.deleteInternal",
+        "compute.addresses.get",
+        "compute.addresses.setLabels",
+        "compute.globalAddresses.create",
+        "compute.globalAddresses.createInternal",
+        "compute.globalAddresses.delete",
+        "compute.globalAddresses.deleteInternal",
+        "compute.globalAddresses.get",
+        "compute.globalAddresses.setLabels",
+        "compute.networks.create",
+        "compute.networks.delete",
+        "compute.networks.get",
+        "compute.networks.update",
+        "compute.networks.updatePolicy",
+        "compute.networks.use",
+        "compute.routers.create",
+        "compute.routers.delete",
+        "compute.routers.get",
+        "compute.routers.update",
+        "compute.subnetworks.create",
+        "compute.subnetworks.delete",
+        "compute.subnetworks.expandIpCidrRange",
+        "compute.subnetworks.get",
+        "compute.subnetworks.setPrivateIpGoogleAccess",
+        "compute.subnetworks.update",
+        "compute.subnetworks.use"
+      ]
+    },
+    "psa": {
+      "group": "data_plane",
+      "description": "Private services access peering for Cloud SQL and Redis. No peering deletion or VPC Service Controls changes.",
+      "permissions": [
+        "servicenetworking.services.addPeering"
+      ]
+    },
+    "sql": {
+      "group": "data_plane",
+      "description": "Cloud SQL instance lifecycle. Users are in cloudsql_users.",
+      "permissions": [
+        "cloudsql.backupRuns.get",
+        "cloudsql.backupRuns.list",
+        "cloudsql.instances.create",
+        "cloudsql.instances.delete",
+        "cloudsql.instances.get",
+        "cloudsql.instances.update"
+      ]
+    },
+    "redis": {
+      "group": "data_plane",
+      "description": "Redis lifecycle with AUTH.",
+      "permissions": [
+        "redis.instances.create",
+        "redis.instances.delete",
+        "redis.instances.get",
+        "redis.instances.getAuthString",
+        "redis.instances.update",
+        "redis.instances.updateAuth",
+        "redis.instances.upgrade"
+      ]
+    },
+    "kms": {
+      "group": "data_plane",
+      "description": "Data plane key metadata and rotation. Key grants are in iam_keys. No direct cryptographic use, or version disablement or destruction.",
+      "permissions": [
+        "cloudkms.cryptoKeyVersions.get",
+        "cloudkms.cryptoKeyVersions.list",
+        "cloudkms.cryptoKeys.create",
+        "cloudkms.cryptoKeys.get",
+        "cloudkms.cryptoKeys.getIamPolicy",
+        "cloudkms.cryptoKeys.update",
+        "cloudkms.keyRings.create",
+        "cloudkms.keyRings.get"
+      ]
+    },
+    "storage": {
+      "group": "data_plane",
+      "description": "Data plane bucket administration. Bucket grants are in iam_buckets. No object payload access.",
+      "permissions": [
+        "storage.buckets.delete",
+        "storage.buckets.get",
+        "storage.buckets.getIamPolicy",
+        "storage.buckets.update",
+        "storage.objects.list"
+      ]
+    },
+    "storage_create": {
+      "group": "data_plane",
+      "description": "Bucket creation.",
+      "permissions": [
+        "storage.buckets.create"
+      ]
+    },
+    "secrets": {
+      "group": "data_plane",
+      "description": "The module-owned PostgreSQL password secret.",
+      "permissions": [
+        "secretmanager.secrets.delete",
+        "secretmanager.secrets.get",
+        "secretmanager.secrets.update",
+        "secretmanager.versions.access",
+        "secretmanager.versions.add",
+        "secretmanager.versions.destroy",
+        "secretmanager.versions.enable",
+        "secretmanager.versions.get"
+      ]
+    },
+    "secret_create": {
+      "group": "data_plane",
+      "description": "Secret creation.",
+      "permissions": [
+        "secretmanager.secrets.create"
+      ]
+    },
+    "loop_secrets": {
+      "group": "data_plane",
+      "description": "Loop worker TLS secrets. Their grants are in iam_secrets.",
+      "permissions": [
+        "secretmanager.secrets.delete",
+        "secretmanager.secrets.get",
+        "secretmanager.secrets.getIamPolicy",
+        "secretmanager.secrets.update",
+        "secretmanager.versions.access",
+        "secretmanager.versions.add",
+        "secretmanager.versions.destroy",
+        "secretmanager.versions.enable",
+        "secretmanager.versions.get"
+      ]
+    },
+    "loop_storage": {
+      "group": "data_plane",
+      "description": "Loop checkpoint object removal when the bucket is deleted. No object reads or writes.",
+      "permissions": [
+        "storage.objects.delete"
+      ]
+    },
+    "firewall": {
+      "group": "data_plane",
+      "description": "Firewall rules of the isolated workers network. The same permissions as the worker firewall role of the network module.",
+      "permissions": [
+        "compute.firewalls.create",
+        "compute.firewalls.delete",
+        "compute.firewalls.get",
+        "compute.firewalls.update",
+        "compute.globalOperations.get",
+        "compute.networks.updatePolicy"
+      ]
+    }
+  }
+}
