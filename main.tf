@@ -215,6 +215,7 @@ module "gke_isolated_workers_network" {
 
   existing_dns_roles           = var.isolated_worker_dns_roles
   deploy_service_account_email = var.deploy_service_account_email
+  manage_firewall_role         = var.manage_isolated_worker_firewall_role
 }
 
 module "gke_isolated_workers_cluster" {

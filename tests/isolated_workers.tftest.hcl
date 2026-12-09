@@ -779,3 +779,14 @@ run "explicit_null_workers_remain_disabled" {
     error_message = "Existing callers passing null must retain disabled workers."
   }
 }
+
+# The child module tests check the resources. This run checks that the managed BYOC inputs plan.
+run "managed_byoc_inputs_plan" {
+  command = plan
+  variables {
+    enable_loop_runtime                  = true
+    deploy_service_account_email         = "deploy@braintrust-test.iam.gserviceaccount.com"
+    manage_isolated_worker_firewall_role = false
+    loop_runtime_options                 = { grant_license_access = false }
+  }
+}

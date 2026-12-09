@@ -713,6 +713,7 @@ variable "loop_runtime_options" {
     worker_replicas                 = optional(number, 1)
     worker_helm_values              = optional(string, "")
     brainstore_license_secret_name  = optional(string, "brainstore-license-key")
+    grant_license_access            = optional(bool, true)
     control_plane_telemetry         = optional(string, "status,metrics,usage")
   })
   default  = {}
@@ -728,7 +729,14 @@ variable "enable_loop_runtime" {
 variable "deploy_service_account_email" {
   type        = string
   default     = null
-  description = "Existing deployment account for Terraform-owned worker firewall permissions, also reused for Loop unless its installer account is overridden. Omit when bootstrap already grants firewall access. Initial creation requires IAM custom-role administration."
+  description = "Existing deployment account. Loop reuses it as the installer unless loop_runtime_options.installer_service_account_email overrides it. If manage_isolated_worker_firewall_role is true (default), the module also creates the worker firewall role and grants it to this account. That needs IAM custom-role administration."
+}
+
+variable "manage_isolated_worker_firewall_role" {
+  type        = bool
+  default     = true
+  nullable    = false
+  description = "With deploy_service_account_email, create the worker firewall role and grant it to that account. Set to false if the caller already defines and grants firewall permissions for that account. The deployment account and the Loop installer do not change."
 }
 
 variable "isolated_worker_dns_roles" {

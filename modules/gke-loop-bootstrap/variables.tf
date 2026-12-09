@@ -38,6 +38,7 @@ variable "options" {
     worker_replicas                = optional(number, 1)
     worker_helm_values             = optional(string, "")
     brainstore_license_secret_name = optional(string, "brainstore-license-key")
+    grant_license_access           = optional(bool, true)
     control_plane_telemetry        = optional(string, "status,metrics,usage")
   })
   default  = {}
