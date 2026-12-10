@@ -14,7 +14,7 @@ locals {
     [local.diagnostics_group],
     var.diagnostics_approval == "customer" ? var.diagnostics_approvers : [],
   )
-  pam_service_agent = "serviceAccount:${replace(local.service_agent_definitions.pam.email, "{organization_id}", var.organization_id)}"
+  pam_service_agent = "serviceAccount:${replace(local.service_agent_definitions.pam.email, "{organization_id}", data.google_project_ancestry.customer.org_id)}"
 }
 
 resource "google_project_iam_custom_role" "diagnostics" {

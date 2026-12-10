@@ -3,6 +3,9 @@ mock_provider "time" {}
 mock_provider "google-beta" {}
 
 mock_provider "google" {
+  mock_data "google_project_ancestry" {
+    defaults = { org_id = "123456789" }
+  }
   mock_data "google_project" {
     defaults = {
       project_id = "customer-project"
@@ -169,22 +172,38 @@ run "reject_project_outside_organization" {
   command = plan
 
   override_data {
-    target = data.google_project.customer
-    values = { project_id = "customer-project", number = "123456789012", org_id = "", folder_id = "" }
+    target = data.google_project_ancestry.customer
+    values = { org_id = "", parent_type = "", parent_id = "" }
   }
 
-  expect_failures = [data.google_project.customer]
+  expect_failures = [data.google_project_ancestry.customer]
 }
 
 run "reject_wrong_organization" {
   command = plan
 
   override_data {
-    target = data.google_project.customer
-    values = { project_id = "customer-project", number = "123456789012", org_id = "987654321", folder_id = "" }
+    target = data.google_project_ancestry.customer
+    values = { org_id = "987654321", parent_type = "organization", parent_id = "987654321" }
   }
 
-  expect_failures = [data.google_project.customer]
+  expect_failures = [data.google_project_ancestry.customer]
+}
+
+# The direct parent is a folder, so google_project reports no org_id. The ancestry still names another organization.
+run "reject_wrong_organization_in_folder" {
+  command = plan
+
+  override_data {
+    target = data.google_project.customer
+    values = { project_id = "customer-project", number = "123456789012", org_id = "", folder_id = "555555555" }
+  }
+  override_data {
+    target = data.google_project_ancestry.customer
+    values = { org_id = "987654321", parent_type = "folder", parent_id = "555555555" }
+  }
+
+  expect_failures = [data.google_project_ancestry.customer]
 }
 
 run "accept_project_in_folder" {
@@ -193,6 +212,10 @@ run "accept_project_in_folder" {
   override_data {
     target = data.google_project.customer
     values = { project_id = "customer-project", number = "123456789012", org_id = "", folder_id = "555555555" }
+  }
+  override_data {
+    target = data.google_project_ancestry.customer
+    values = { org_id = "123456789", parent_type = "folder", parent_id = "555555555" }
   }
 
   assert {

@@ -23,14 +23,21 @@ data "google_project" "customer" {
       condition     = !endswith(var.braintrust_bridge_service_account, "@${var.project_id}.iam.gserviceaccount.com")
       error_message = "The Braintrust bridge must belong to a separate project."
     }
-    # A folder always belongs to an organization. Braintrust does not support projects outside an organization.
+  }
+}
+
+# The ancestry reports the organization for a project in a folder too.
+# google_project reports org_id only if the organization is the direct parent.
+data "google_project_ancestry" "customer" {
+  project = var.project_id
+
+  lifecycle {
     postcondition {
-      condition     = self.org_id != "" || self.folder_id != ""
+      condition     = self.org_id != ""
       error_message = "The project must belong to a Google Cloud organization. Braintrust does not support projects outside an organization."
     }
-    # The data source reports org_id only if the organization is the direct parent.
     postcondition {
-      condition     = self.org_id == "" || self.org_id == var.organization_id
+      condition     = self.org_id == var.organization_id
       error_message = "The organization_id value does not match the organization of the project."
     }
   }

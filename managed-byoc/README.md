@@ -4,7 +4,7 @@ This module prepares an existing dedicated customer project for Braintrust-manag
 It creates access identities, API configuration, and encrypted storage. It creates no data plane resources.
 
 The project must belong to a Google Cloud organization. Braintrust does not support projects outside an organization.
-The plan fails if the project has no organization, or if `organization_id` differs from the organization of the project.
+The plan reads the project ancestry. It fails if the project has no organization, or if `organization_id` differs from the organization of the project. This check also applies to a project in a folder.
 
 The [customer root](examples/customer/README.md) accepts the Braintrust tfvars file.
 A standalone root can reference this public module through an approved immutable commit:

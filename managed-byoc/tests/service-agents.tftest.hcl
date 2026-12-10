@@ -2,6 +2,9 @@ mock_provider "time" {}
 
 mock_provider "google" {
   override_during = plan
+  mock_data "google_project_ancestry" {
+    defaults = { org_id = "123456789" }
+  }
   mock_data "google_project" {
     defaults = { project_id = "customer-project", number = "123456789012", org_id = "123456789", folder_id = "" }
   }

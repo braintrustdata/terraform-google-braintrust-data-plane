@@ -4,6 +4,9 @@ mock_provider "google-beta" {}
 
 mock_provider "google" {
   override_during = plan
+  mock_data "google_project_ancestry" {
+    defaults = { org_id = "123456789" }
+  }
   mock_data "google_project" {
     defaults = {
       project_id = "customer-project"
