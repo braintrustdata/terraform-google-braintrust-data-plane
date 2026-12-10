@@ -21,7 +21,6 @@ module "loop" {
   providers = { kubernetes = kubernetes.workers }
 
   deployment_name              = var.deployment_name
-  region                       = var.region
   endpoint                     = module.platform.worker_api_dns_endpoint
   runtime_service_account      = module.platform.loop_runtime_service_account
   deploy_service_account_email = var.deploy_service_account_email
