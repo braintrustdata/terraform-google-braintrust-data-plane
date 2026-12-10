@@ -15,6 +15,7 @@
         "compute.regionOperations.get",
         "container.operations.get",
         "iam.roles.get",
+        "iam.roles.list",
         "iam.serviceAccounts.get",
         "iam.serviceAccounts.getIamPolicy",
         "redis.operations.get",
