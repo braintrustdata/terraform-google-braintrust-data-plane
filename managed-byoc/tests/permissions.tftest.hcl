@@ -247,7 +247,7 @@ run "loop_compatibility_without_interactive_access" {
       toset(google_project_iam_custom_role.deployment["loop_storage"].permissions) == toset(["storage.objects.delete"]) &&
       google_project_iam_member.deployment["loop_storage"].condition[0].title == "module_loop_checkpoint_objects" &&
       strcontains(google_project_iam_member.deployment["loop_storage"].condition[0].expression, "storage.googleapis.com/Object") &&
-      strcontains(google_project_iam_member.deployment["loop_storage"].condition[0].expression, "-sandbox-filesystems-")
+      strcontains(google_project_iam_member.deployment["loop_storage"].condition[0].expression, ".extract('-sandbox-filesystems-{suffix}') != ''")
     )
     error_message = "Loop checkpoint removal permits object deletion only within the Loop checkpoint bucket, without object reads or writes."
   }

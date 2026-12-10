@@ -15,6 +15,7 @@ output "bootstrap" {
       entitlement = google_privileged_access_manager_entitlement.diagnostics.name
       role        = google_project_iam_custom_role.diagnostics.name
       approval    = var.diagnostics_approval
+      approvers   = var.diagnostics_approval == "customer" ? sort(var.diagnostics_approvers) : []
       max_hours   = local.diagnostics_hours
     }
     default_compute_editor_removed = var.remove_default_compute_editor

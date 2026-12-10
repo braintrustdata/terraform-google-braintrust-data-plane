@@ -156,6 +156,11 @@ run "diagnostics_customer_approval" {
     condition     = length(google_project_iam_member_remove.default_compute_editor) == 0 && !output.bootstrap.default_compute_editor_removed
     error_message = "The Editor removal must be optional."
   }
+
+  assert {
+    condition     = output.bootstrap.diagnostics.approval == "customer" && jsonencode(output.bootstrap.diagnostics.approvers) == jsonencode(["group:approvers@customer.example"])
+    error_message = "The bootstrap output must report the applied approval mode and approvers."
+  }
 }
 
 run "reject_customer_approval_without_approvers" {

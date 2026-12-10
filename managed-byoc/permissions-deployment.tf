@@ -145,7 +145,7 @@ locals {
     # With name conditions, the exact Loop secret prefixes replace the suffix terms.
     loop_secrets = [{ always = local.name_conditions ? local.loop_secret_name_condition : local.loop_secret_condition }]
     firewall     = [{ name = local.name_condition.firewalls }]
-    loop_storage = [{ always = "resource.type == 'storage.googleapis.com/Object' && resource.name.extract('projects/_/buckets/{bucket}/objects/').contains('${local.loop_checkpoint_bucket_id}')" }, { name = local.name_condition.buckets }]
+    loop_storage = [{ always = "resource.type == 'storage.googleapis.com/Object' && resource.name.extract('projects/_/buckets/{bucket}/objects/').extract('${local.loop_checkpoint_bucket_id}{suffix}') != ''" }, { name = local.name_condition.buckets }]
   }
   deployment_condition_titles = {
     storage      = "exclude_bootstrap_buckets"
