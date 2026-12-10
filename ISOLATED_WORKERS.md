@@ -357,8 +357,16 @@ requires redeploying the worker Helm release.
 ## Removing Loop
 
 Set `loop_runtime_options.worker_replicas = 0`, apply and wait for sandboxes to drain.
-Disable the primary runtime and uninstall the drained worker release before setting
-`enable_loop_runtime = false` and applying infrastructure. Cluster deletion protection
+Disable the primary runtime and uninstall the drained worker release.
+While `enable_loop_runtime` is still true, delete the installer Job, its service account
+and its namespace. The `kubernetes.isolated_workers` provider loses its host when Loop
+is off, so Terraform must delete these objects first:
+
+```sh
+terraform apply -destroy -target='module.braintrust-data-plane.module.gke_loop_bootstrap[0].kubernetes_namespace_v1.installer'
+```
+
+Then set `enable_loop_runtime = false` and apply infrastructure. Cluster deletion protection
 still applies; retain checkpoint storage and its key for recoverable sandboxes.
 
 ## Upgrading to v4.0.0
