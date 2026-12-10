@@ -354,4 +354,9 @@ run "worker_dns_roles_for_the_data_plane" {
     )
     error_message = "The bootstrap must define its own bt_ DNS roles and no v1 role IDs."
   }
+
+  assert {
+    condition     = contains(google_project_iam_custom_role.deployment["read"].permissions, "iam.roles.list")
+    error_message = "The deployer must list custom roles, so the data plane can find DNS roles when isolated_worker_dns_roles is not set."
+  }
 }
