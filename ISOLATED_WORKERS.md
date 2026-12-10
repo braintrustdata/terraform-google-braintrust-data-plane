@@ -65,15 +65,23 @@ The installer is a Kubernetes Job on the worker cluster. This module creates it 
 the `kubernetes.isolated_workers` provider. Every caller passes that provider, even
 without Loop. It is unused unless `enable_loop_runtime` is true. Configure it from
 the `loop_installer_kubernetes` output, which gives the worker cluster DNS endpoint.
-That endpoint authenticates a Google access token and needs no cluster certificate:
+That endpoint authenticates a Google access token and needs no cluster certificate.
+Use `gke-gcloud-auth-plugin`, which renews the token: an apply can create the worker
+cluster and then wait up to 50 minutes for the installer Job, longer than one token lasts.
+A fixed `token` from `google_client_config` can expire during the apply and fail it
+with `401 Unauthorized`. The plugin uses Application Default Credentials, so run
+Terraform with the same identity there. If Terraform impersonates a service account,
+also pass `--impersonate_service_account=<email>` in `args`:
 
 ```hcl
-data "google_client_config" "current" {}
-
 provider "kubernetes" {
   alias = "isolated_workers"
   host  = try(module.braintrust-data-plane.loop_installer_kubernetes.host, null)
-  token = data.google_client_config.current.access_token
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "gke-gcloud-auth-plugin"
+    args        = ["--use_application_default_credentials"]
+  }
 }
 
 module "braintrust-data-plane" {

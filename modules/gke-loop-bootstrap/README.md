@@ -7,13 +7,16 @@ Loop Helm configuration. The data-plane module calls this same installer with
 `enable_loop_runtime = true`.
 
 ```hcl
-data "google_client_config" "current" {}
-
-# The worker cluster. The installer Job runs there.
+# The worker cluster. The installer Job runs there. The plugin renews the access token,
+# because the apply waits up to 50 minutes for the Job.
 provider "kubernetes" {
   alias = "workers"
   host  = module.platform.worker_api_dns_endpoint
-  token = data.google_client_config.current.access_token
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "gke-gcloud-auth-plugin"
+    args        = ["--use_application_default_credentials"]
+  }
 }
 
 module "loop" {

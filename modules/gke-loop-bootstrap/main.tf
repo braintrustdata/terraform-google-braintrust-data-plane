@@ -126,9 +126,10 @@ resource "kubernetes_service_account_v1" "installer" {
 
 # The project workload identity pool exists only after a GKE cluster with Workload Identity exists.
 # The namespace dependency orders this grant after the worker cluster.
+# The installer account can belong to another project. IAM resolves the project from the email.
 resource "google_service_account_iam_member" "installer_workload_identity" {
   count              = var.options.grant_installer_workload_identity ? 1 : 0
-  service_account_id = "projects/${data.google_project.current.project_id}/serviceAccounts/${local.installer_service_account}"
+  service_account_id = "projects/-/serviceAccounts/${local.installer_service_account}"
   role               = "roles/iam.workloadIdentityUser"
   member             = local.installer_workload_identity_member
   depends_on         = [kubernetes_namespace_v1.installer]
