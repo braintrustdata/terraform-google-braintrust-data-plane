@@ -86,7 +86,7 @@ run "reuse_existing_deployment_identity_without_another_admin_grant" {
       length(google_service_account.installer) == 0 &&
       length(google_project_iam_member.installer_cluster) == 0 &&
       kubernetes_service_account_v1.installer.metadata[0].annotations["iam.gke.io/gcp-service-account"] == var.deploy_service_account_email &&
-      google_service_account_iam_member.installer_workload_identity[0].service_account_id == "projects/test-project/serviceAccounts/${var.deploy_service_account_email}" &&
+      google_service_account_iam_member.installer_workload_identity[0].service_account_id == "projects/-/serviceAccounts/${var.deploy_service_account_email}" &&
       alltrue([for grant in google_secret_manager_secret_iam_member.installer_read : grant.member == "serviceAccount:${var.deploy_service_account_email}"]) &&
       alltrue([for grant in google_secret_manager_secret_iam_member.installer_write : grant.member == "serviceAccount:${var.deploy_service_account_email}"]) &&
       google_project_iam_member.license[0].member == "serviceAccount:${var.deploy_service_account_email}" &&
