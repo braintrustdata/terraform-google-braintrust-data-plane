@@ -1,5 +1,5 @@
 {
-  "description": "IAM management limits: the only roles that the deployer can grant or remove, for each policy type. custom: names a role in worker-dns.json.",
+  "description": "IAM management limits: the only roles that the deployer can grant or remove, for each policy type. custom: names a role in worker-dns.json. loop_installer_account limits the grants on the Loop installer account.",
   "project": [
     "roles/container.defaultNodeServiceAccount",
     "roles/logging.logWriter",
@@ -24,6 +24,9 @@
   "service_accounts": [
     "roles/iam.serviceAccountTokenCreator",
     "roles/iam.serviceAccountUser",
+    "roles/iam.workloadIdentityUser"
+  ],
+  "loop_installer_account": [
     "roles/iam.workloadIdentityUser"
   ]
 }

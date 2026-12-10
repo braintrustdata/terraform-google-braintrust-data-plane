@@ -16,8 +16,12 @@ run = """
 #!/usr/bin/env bash
 set -e
 echo "Validating module"
+# Callers pass kubernetes.isolated_workers. A temporary empty configuration stands in for it.
+trap 'rm -f validate_providers.tf' EXIT
+echo 'provider "kubernetes" { alias = "isolated_workers" }' > validate_providers.tf
 terraform init
 terraform validate
+rm -f validate_providers.tf
 
 for example_dir in examples/braintrust-data-plane examples/braintrust-data-plane-gke-standard; do
   (

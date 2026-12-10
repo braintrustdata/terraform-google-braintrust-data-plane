@@ -6,8 +6,8 @@ The deployer grants have three groups. Each group has a different limit.
 
 | Group | Contents | Limit |
 | --- | --- | --- |
-| Project-wide | Reads that a name condition cannot match, Kubernetes, Cloud SQL users, service status, Loop jobs, and Loop DNS. | No condition. GCP checks these requests on the project, or the API does not support conditions. |
-| IAM management | IAM administration for the grants that the data-plane module makes. | Each grant allows only the roles that the module grants. The bootstrap accounts are excluded. |
+| Project-wide | Reads that a name condition cannot match, Kubernetes, Cloud SQL users, service status, and Loop DNS. | No condition. GCP checks these requests on the project, or the API does not support conditions. |
+| IAM management | IAM administration for the grants that the data-plane module makes. | Each grant allows only the roles that the module grants. The bootstrap accounts are excluded, except Workload Identity on the Loop installer account. |
 | Data plane | GKE, network, private services access, Cloud SQL, Redis, KMS, Storage, secrets, and the worker firewall role. | Name conditions on `deployment_name`, if `enable_name_conditions` is true. |
 
 | Identity | Grants | Definition |
@@ -15,7 +15,8 @@ The deployer grants have three groups. Each group has a different limit.
 | Deployment | The project-wide, IAM management, and data plane grants. | [deployment.json](data/permissions/deployment.json) |
 | Deployment | State object access and evidence creation and list access on separate buckets. | [deployment.json](data/permissions/deployment.json) |
 | Deployment | Metadata access on selected keys and external key projects. | [deployment-bootstrap.json](data/permissions/deployment-bootstrap.json) |
-| Deployment | Read access on exact `license_secrets` references, when supplied. The Loop installer runs as the deployer and uses this grant. | [deployment-bootstrap.json](data/permissions/deployment-bootstrap.json) |
+| Deployment | Read access on exact `license_secrets` references, when supplied. | [deployment-bootstrap.json](data/permissions/deployment-bootstrap.json) |
+| Loop installer | The deployer `kubernetes` role permissions with `container.clusters.connect` and `container.clusters.get`, on the project. Read access on exact `license_secrets` references. The data plane installer Kubernetes Job runs as this account through Workload Identity. | [loop-installer.json](data/permissions/loop-installer.json) |
 | Observer | Cloud health, metrics, and alert metadata. | [observer.json](data/permissions/observer.json) |
 | Braintrust engineers | The diagnostics role, only during a PAM grant. | [diagnostics.json](data/permissions/diagnostics.json) |
 | Google service agents | Service-specific project roles, Storage key access, and the PAM service agent. | [service-agents.json](data/permissions/service-agents.json) |
@@ -35,8 +36,9 @@ Workload runtime grants belong to the data-plane module.
 | Key IAM | `cloudkms.cryptoKeys.setIamPolicy` | `cryptoKeyEncrypterDecrypter` | Keys of the data plane. Not the bootstrap keys. |
 | Secret IAM | `secretmanager.secrets.setIamPolicy` | `secretAccessor`, `secretVersionAdder` | Secrets of the data plane |
 | Service account IAM | `iam.serviceAccounts.setIamPolicy` | `workloadIdentityUser`, `serviceAccountTokenCreator`, `serviceAccountUser` | All service accounts except the bootstrap accounts |
+| Loop installer IAM | `iam.serviceAccounts.setIamPolicy` | `workloadIdentityUser` | The Loop installer account only. The data plane binds the installer Job to it. The bootstrap cannot make this grant, because the workload identity pool exists only after the first GKE cluster. |
 | Service accounts | create, delete, update, disable, enable | Not applicable | Create on the project. The other permissions exclude the bootstrap accounts. |
-| Service account use | `iam.serviceAccounts.actAs` | Not applicable | All service accounts except the observer account. The Loop installer job runs as the deployer, so the deployer can act as itself. |
+| Service account use | `iam.serviceAccounts.actAs` | Not applicable | All service accounts except the bootstrap accounts |
 | Service identity | `serviceusage.services.generateServiceIdentity` | Not applicable | The project |
 
 The deployer cannot create, change, or delete custom roles.
@@ -67,7 +69,8 @@ Use this setting only in Braintrust test projects.
 - Storage and KMS grants exclude direct administration of the bootstrap buckets and their selected keys.
 - Evidence permits object creation and list access, without content reads, replacement, or deletion.
 - Managed PostgreSQL secret access uses the reserved `-postgres-password` suffix.
-- Loop installation can create, update, run, and delete Cloud Run jobs. The installer job runs as Deployment.
+- Loop installation runs as a Kubernetes Job on the worker cluster, as the Loop installer account. The bootstrap enables no Cloud Run API, and Deployment has no Cloud Run permissions.
+- The Loop installer account has no RBAC `bind` or `escalate`, interactive pod access, token creation, or cluster lifecycle permissions. A pod that runs as the `braintrust-loop-installer/loop-installer` Kubernetes service account in any cluster of the project gets this account.
 - Loop TLS secret access uses the Loop secret names. Without name conditions, it uses the reserved `-tls-seed`, `-server-tls`, and `-client-tls` suffixes.
 - Loop checkpoint access permits object deletion, without reads or writes, in buckets whose names contain `-sandbox-filesystems-`.
 - License references grant metadata and version reads on exact existing secrets in the project. Terraform does not fetch their values.

@@ -1,3 +1,7 @@
+mock_provider "kubernetes" {}
+mock_provider "kubernetes" {
+  alias = "isolated_workers"
+}
 mock_provider "google" {
   mock_resource "google_service_account" {
     defaults = {

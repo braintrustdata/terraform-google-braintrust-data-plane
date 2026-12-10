@@ -59,10 +59,49 @@ empty string to omit worker telemetry license lookup.
 The module grants the installer read access to that secret. If you already grant
 this access another way, set `loop_runtime_options.grant_license_access = false`.
 
+### Kubernetes provider
+
+The installer is a Kubernetes Job on the worker cluster. This module creates it with
+the `kubernetes.isolated_workers` provider. Every caller passes that provider, even
+without Loop. It is unused unless `enable_loop_runtime` is true. Configure it from
+the `loop_installer_kubernetes` output, which gives the worker cluster DNS endpoint.
+That endpoint authenticates a Google access token and needs no cluster certificate:
+
+```hcl
+data "google_client_config" "current" {}
+
+provider "kubernetes" {
+  alias = "isolated_workers"
+  host  = try(module.braintrust-data-plane.loop_installer_kubernetes.host, null)
+  token = data.google_client_config.current.access_token
+}
+
+module "braintrust-data-plane" {
+  # ...
+  providers = {
+    google                      = google
+    google-beta                 = google-beta
+    kubernetes.isolated_workers = kubernetes.isolated_workers
+  }
+}
+```
+
+Do not pass a provider for the primary cluster: the Job must run on the worker cluster.
+
+The Job runs in the `braintrust-loop-installer` namespace on the services pool
+(`braintrust.io/workload=sandbox-system`), so the services pool must use amd64 nodes.
+Its Kubernetes service account `loop-installer` uses Workload Identity to run as the
+installer account. The module binds it with `roles/iam.workloadIdentityUser` on that
+account, which needs `iam.serviceAccounts.setIamPolicy` on it. If another tool makes
+this grant, set `loop_runtime_options.grant_installer_workload_identity = false`.
+The Job uses the services pool's existing egress: HTTPS through Cloud NAT to download
+Helm and the worker chart, Google APIs, and the worker cluster API.
+
 ### Retrying a failed install
 
-A failed installer execution blocks ready outputs, even if Cloud Run accepted
-the job configuration. Fix the reported cause, then rerun the same configuration:
+A failed installer Job blocks ready outputs, and the apply reports the failure.
+Fix the reported cause, then rerun the same configuration. A failed Job is
+replaced on the next apply. To rerun a successful Job with the same configuration:
 
 ```sh
 terraform apply -replace=module.braintrust-data-plane.module.gke_loop_bootstrap.terraform_data.execution
@@ -70,7 +109,8 @@ terraform apply -replace=module.braintrust-data-plane.module.gke_loop_bootstrap.
 
 Use your infrastructure module's address in place of `module.braintrust-data-plane`.
 For a standalone `module "loop"` bootstrap, replace `module.loop.terraform_data.execution`.
-Only the execution trigger is replaced; the job, cluster and TLS are retained.
+Only the execution trigger and the Job are replaced; the cluster and TLS are retained.
+Read the installer logs with `kubectl logs -n braintrust-loop-installer job/<name>`.
 
 The default subnet is created even when the primary deployment uses an existing
 VPC. That VPC still needs the routing, NAT and API access described below. Supply
@@ -181,12 +221,10 @@ It reuses `loop_runtime_options.installer_service_account_email` (or
 `deploy_service_account_email`) or gets project-wide `roles/container.admin` for
 chart installation and RBAC. GKE IAM cannot restrict Kubernetes permissions to one
 cluster. The runtime reads only its client bundle; the installer reads bootstrap
-bundles and the optional telemetry license. The Terraform caller needs
-`roles/run.developer` and permission to act as the installer before creating
-the Cloud Run job. Grant `roles/run.developer` before you enable Loop, so that the
-grant can propagate.
-Run and Secret Manager are enabled
-automatically. ServiceAccount token and client-certificate
+bundles and the optional telemetry license. The Terraform caller creates the
+installer Job, its namespace and its Kubernetes service account on the worker cluster,
+and binds that service account to the installer account through Workload Identity.
+Secret Manager is enabled automatically. ServiceAccount token and client-certificate
 authentication to the DNS endpoint remain disabled. See [GKE endpoint access](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation#dns-based_endpoint).
 
 The standalone worker interface retains its public IP endpoint with DNS access
@@ -194,7 +232,8 @@ disabled. In that mode `authorized_cidrs` is required and restricts access to
 explicit operator/CI egress ranges plus isolated node and Pod ranges. Empty,
 malformed, noncanonical and default-route ranges are rejected.
 `master_global_access` controls cross-region access to the private endpoint.
-Infrastructure operations use Google APIs and require no Kubernetes provider.
+Infrastructure operations use Google APIs. Only the Loop installer Job uses the
+`kubernetes.isolated_workers` provider.
 
 | Priority | Rule |
 | --- | --- |

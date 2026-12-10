@@ -34,6 +34,15 @@ override_resource {
     email     = "observer@customer-project.iam.gserviceaccount.com"
   }
 }
+override_resource {
+  override_during = plan
+  target          = google_service_account.bootstrap["installer"]
+  values = {
+    unique_id = "333333333333333333333"
+    name      = "projects/customer-project/serviceAccounts/installer@customer-project.iam.gserviceaccount.com"
+    email     = "installer@customer-project.iam.gserviceaccount.com"
+  }
+}
 
 variables {
   project_id                        = "customer-project"

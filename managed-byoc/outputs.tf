@@ -11,6 +11,7 @@ output "bootstrap" {
     diagnostics_activation_supported = true
     deployment_service_account       = google_service_account.bootstrap["deployment"].email
     observer_service_account         = google_service_account.bootstrap["observer"].email
+    loop_installer_service_account   = google_service_account.bootstrap["installer"].email
     diagnostics = {
       entitlement = google_privileged_access_manager_entitlement.diagnostics.name
       role        = google_project_iam_custom_role.diagnostics.name
