@@ -97,6 +97,12 @@ The output separates requested values, granted values, and pending status. Apply
 Existing preferences require import before management.
 The customer provider pins version `8.4.0`, which retains quota preferences in Google Cloud after Terraform removal.
 
+## Module contract
+
+`data/contract.json` declares the contract version of the bootstrap inputs, outputs, and data files.
+The version increases only for a change that breaks registration of the output.
+A commit without the file implements contract 1.
+
 ## Procedure for the retention handoff
 
 Buckets and module-created keys use `ABANDON`. APIs remain enabled after removal.
