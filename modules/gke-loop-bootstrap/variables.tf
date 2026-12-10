@@ -1,5 +1,4 @@
 variable "deployment_name" { type = string }
-variable "region" { type = string }
 variable "endpoint" { type = string }
 variable "deploy_service_account_email" {
   type        = string

@@ -257,7 +257,6 @@ module "gke_loop_bootstrap" {
   }
 
   deployment_name              = var.deployment_name
-  region                       = data.google_client_config.current.region
   runtime_service_account      = module.gke-iam.loop_runtime_service_account
   deploy_service_account_email = var.loop_runtime_options.installer_service_account_email != null ? var.loop_runtime_options.installer_service_account_email : var.deploy_service_account_email
   workers                      = local.isolated_workers_output

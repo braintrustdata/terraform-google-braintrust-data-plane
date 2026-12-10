@@ -12,7 +12,6 @@ override_resource {
 }
 variables {
   deployment_name         = "example-prod"
-  region                  = "us-central1"
   endpoint                = "https://workers.example.gke.goog"
   runtime_service_account = "example-loop@test-project.iam.gserviceaccount.com"
   workers = {
