@@ -43,6 +43,7 @@ The deployer cannot create, change, or delete custom roles.
 The bootstrap defines the two DNS roles that the deployer grants to the external-dns principal of the isolated workers: `bt_<suffix>_dns_list` and `bt_<suffix>_dns_records`.
 [worker-dns.json](data/permissions/worker-dns.json) contains their definitions.
 The `bootstrap` output gives their names in `isolated_worker_dns_roles`.
+If the data plane does not receive `isolated_worker_dns_roles`, it lists the project custom roles to find older DNS roles. The `read` role includes `iam.roles.list` for that lookup.
 The firewall permissions of the isolated workers are the `firewall` role in [deployment.json](data/permissions/deployment.json), a data plane grant.
 A test keeps them equal to the worker firewall role of the network module.
 
