@@ -7,8 +7,18 @@ Loop Helm configuration. The data-plane module calls this same installer with
 `enable_loop_runtime = true`.
 
 ```hcl
+data "google_client_config" "current" {}
+
+# The worker cluster. The installer Job runs there.
+provider "kubernetes" {
+  alias = "workers"
+  host  = module.platform.worker_api_dns_endpoint
+  token = data.google_client_config.current.access_token
+}
+
 module "loop" {
-  source = "github.com/braintrustdata/terraform-google-braintrust-data-plane//modules/gke-loop-bootstrap"
+  source    = "github.com/braintrustdata/terraform-google-braintrust-data-plane//modules/gke-loop-bootstrap"
+  providers = { kubernetes = kubernetes.workers }
 
   deployment_name              = var.deployment_name
   region                       = var.region
@@ -34,10 +44,13 @@ defaults to `braintrust-sandbox` and the DNS service account is `external-dns`.
 Workers need the documented [KVM, storage and network configuration](../../ISOLATED_WORKERS.md).
 The supplied runtime identity needs Workload Identity and API/Brainstore bucket
 access; the module adds client-bundle access only. The installer account needs
-Kubernetes administration and the Terraform caller must be able to act as it;
-omitting that account creates a project Kubernetes administrator automatically.
-The Terraform caller needs `roles/run.developer` to create the installer job.
-Managed bootstrap deployment roles include it; grant it separately for other callers.
+Kubernetes administration; omitting that account creates a project Kubernetes
+administrator automatically. The installer runs as a Kubernetes Job in the
+`braintrust-loop-installer` namespace, on amd64 nodes labeled
+`braintrust.io/workload=sandbox-system`, with outbound HTTPS and Google API access.
+Its Kubernetes service account `loop-installer` runs as the installer account through
+Workload Identity. The module grants `roles/iam.workloadIdentityUser` on the installer
+account for that, unless `options.grant_installer_workload_identity` is false.
 
 After apply, pass `loop_runtime_helm_values_yaml` after your existing Helm values,
 or pass `module.loop.loop_runtime` to the GKE app module. Existing placement,
@@ -45,6 +58,7 @@ Cloud SQL Proxy and organization settings remain in your primary Helm values.
 Use `options` for worker image, capacity and Helm overrides, as described in the
 [Loop configuration guide](../../ISOLATED_WORKERS.md#enable-loop).
 
-Failed executions block ready outputs. After fixing the cause, retry with
+A failed Job fails the apply and blocks ready outputs. After fixing the cause,
+apply again, or rerun the same configuration with
 `terraform apply -replace=module.loop.terraform_data.execution`; the worker
 cluster and TLS remain in place. See [retrying a failed install](../../ISOLATED_WORKERS.md#retrying-a-failed-install).

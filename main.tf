@@ -251,6 +251,11 @@ module "gke_loop_bootstrap" {
   source = "./modules/gke-loop-bootstrap"
   count  = var.enable_loop_runtime ? 1 : 0
 
+  # The installer Job runs on the worker cluster. Configure this provider from loop_installer_kubernetes.
+  providers = {
+    kubernetes = kubernetes.isolated_workers
+  }
+
   deployment_name              = var.deployment_name
   region                       = data.google_client_config.current.region
   runtime_service_account      = module.gke-iam.loop_runtime_service_account

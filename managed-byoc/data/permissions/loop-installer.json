@@ -1,0 +1,14 @@
+{
+  "roles": {
+    "loop_installer": {
+      "description": "The Loop installer account. Kubernetes object administration to install Sandbox Service, through the worker cluster DNS endpoint. It has the deployer kubernetes role permissions and these permissions. Granted on the project.",
+      "deployment_roles": [
+        "kubernetes"
+      ],
+      "permissions": [
+        "container.clusters.connect",
+        "container.clusters.get"
+      ]
+    }
+  }
+}

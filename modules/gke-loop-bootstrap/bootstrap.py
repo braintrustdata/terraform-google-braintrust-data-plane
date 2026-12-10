@@ -1,4 +1,4 @@
-"""Install isolated Loop workers. Credentials stay in Secret Manager and the cluster."""
+"""Install isolated Loop workers from a Kubernetes Job. Credentials stay in Secret Manager and the cluster."""
 import base64
 import hashlib
 import io
@@ -30,8 +30,17 @@ class Api:
                 headers={"Metadata-Flavor": "Google"},
             )
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            with opener.open(req, timeout=10) as response:
-                value = json.load(response)
+            # A new Workload Identity binding can take minutes to reach the GKE metadata server.
+            deadline = time.monotonic() + 600
+            while True:
+                try:
+                    with opener.open(req, timeout=10) as response:
+                        value = json.load(response)
+                    break
+                except (urllib.error.URLError, OSError):
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("The installer could not get a token from the GKE metadata server") from None
+                    time.sleep(10)
             self.token = value["access_token"]
             self.expires = time.monotonic() + value["expires_in"] - 60
         return self.token

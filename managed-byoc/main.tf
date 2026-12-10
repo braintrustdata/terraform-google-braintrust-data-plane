@@ -3,6 +3,8 @@ locals {
   service_accounts = {
     deployment = "bt-${local.suffix}-deploy"
     observer   = "bt-${local.suffix}-observe"
+    # Runs the Loop installer Kubernetes Job through Workload Identity.
+    installer = "bt-${local.suffix}-loop"
   }
   labels = merge(var.labels, { braintrust_bootstrap = var.bootstrap_id })
   services = toset(concat(

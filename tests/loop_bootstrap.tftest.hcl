@@ -1,14 +1,10 @@
+mock_provider "kubernetes" {}
+mock_provider "kubernetes" {
+  alias = "isolated_workers"
+}
 mock_provider "google" {
   mock_data "google_client_config" { defaults = { project = "test-project", region = "us-central1" } }
   mock_data "google_project" { defaults = { project_id = "test-project", number = "123456789012" } }
-}
-mock_provider "http" {
-  mock_data "http" {
-    defaults = {
-      status_code   = 200
-      response_body = "{\"conditions\":[{\"type\":\"Completed\",\"state\":\"CONDITION_SUCCEEDED\"}]}"
-    }
-  }
 }
 override_resource {
   target = google_secret_manager_secret.tls["client"]
@@ -39,14 +35,14 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
   module { source = "./modules/gke-loop-bootstrap" }
   assert {
     condition = (
-      toset(keys(google_project_service.bootstrap)) == toset(["run.googleapis.com", "secretmanager.googleapis.com"]) &&
+      toset(keys(google_project_service.bootstrap)) == toset(["secretmanager.googleapis.com"]) &&
       length(google_secret_manager_secret.tls) == 3 &&
       output.client_tls_secret == "projects/test-project/secrets/runtime-client-tls/versions/latest" &&
       !issensitive(output.client_tls_secret) &&
       output.services_version == jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).services_version &&
-      startswith(google_cloud_run_v2_job.install.run_execution_token, "r") &&
+      length(output.execution_token) == 8 && endswith(kubernetes_job_v1.install.metadata[0].name, "-setup-${output.execution_token}") &&
       length(google_service_account.installer) == 1 &&
-      google_cloud_run_v2_job.install.template[0].template[0].service_account == google_service_account.installer[0].email
+      kubernetes_service_account_v1.installer.metadata[0].annotations["iam.gke.io/gcp-service-account"] == google_service_account.installer[0].email
     )
     error_message = "An apply must run the bootstrap to completion and expose only a client secret reference and matching service version."
   }
@@ -76,8 +72,8 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       output.loop_runtime.helm_values_yaml == output.helm_values_yaml &&
       !output.loop_runtime.services_version_pinned &&
       !strcontains(jsonencode(local.config), "PRIVATE KEY") &&
-      google_cloud_run_v2_job.install.template[0].template[0].containers[0].args[0] == "-c" &&
-      google_cloud_run_v2_job.install.template[0].template[0].containers[0].args[1] == file("modules/gke-loop-bootstrap/bootstrap.py")
+      kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].args[0] == "-c" &&
+      kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].args[1] == file("modules/gke-loop-bootstrap/bootstrap.py")
     )
     error_message = "Bootstrap must install the actual packaged script against the worker cluster, with no generated credentials in its config."
   }
@@ -90,7 +86,8 @@ run "reuse_existing_deployment_identity_without_another_admin_grant" {
     condition = (
       length(google_service_account.installer) == 0 &&
       length(google_project_iam_member.installer_cluster) == 0 &&
-      google_cloud_run_v2_job.install.template[0].template[0].service_account == var.deploy_service_account_email &&
+      kubernetes_service_account_v1.installer.metadata[0].annotations["iam.gke.io/gcp-service-account"] == var.deploy_service_account_email &&
+      google_service_account_iam_member.installer_workload_identity[0].service_account_id == "projects/test-project/serviceAccounts/${var.deploy_service_account_email}" &&
       alltrue([for grant in google_secret_manager_secret_iam_member.installer_read : grant.member == "serviceAccount:${var.deploy_service_account_email}"]) &&
       alltrue([for grant in google_secret_manager_secret_iam_member.installer_write : grant.member == "serviceAccount:${var.deploy_service_account_email}"]) &&
       google_project_iam_member.license[0].member == "serviceAccount:${var.deploy_service_account_email}" &&
@@ -153,7 +150,7 @@ run "restoring_the_original_configuration_executes_again" {
       output.execution_token != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.execution_token &&
       output.execution_token != run.drain_executes_with_a_new_token.execution_token
     )
-    error_message = "Restoring the original settings must not reuse a previous Cloud Run execution name."
+    error_message = "Restoring the original settings must not reuse a previous installer Job name."
   }
 }
 
@@ -167,43 +164,43 @@ run "unchanged_configuration_keeps_the_execution_token" {
   }
 }
 
-run "failed_installation_blocks_ready_outputs" {
+run "installer_job_runs_on_the_services_pool_as_the_installer" {
   command = plan
   module { source = "./modules/gke-loop-bootstrap" }
-  override_data {
-    target = data.http.ready
-    values = {
-      status_code   = 200
-      response_body = "{\"conditions\":[{\"type\":\"Completed\",\"state\":\"CONDITION_FAILED\"}]}"
-    }
+  assert {
+    condition = (
+      kubernetes_job_v1.install.wait_for_completion &&
+      kubernetes_job_v1.install.spec[0].backoff_limit == 0 &&
+      kubernetes_job_v1.install.metadata[0].namespace == "braintrust-loop-installer" &&
+      kubernetes_service_account_v1.installer.metadata[0].namespace == "braintrust-loop-installer" &&
+      kubernetes_job_v1.install.spec[0].template[0].spec[0].service_account_name == "loop-installer" &&
+      kubernetes_job_v1.install.spec[0].template[0].spec[0].node_selector["braintrust.io/workload"] == "sandbox-system" &&
+      kubernetes_job_v1.install.spec[0].template[0].spec[0].restart_policy == "Never" &&
+      !kubernetes_job_v1.install.spec[0].template[0].spec[0].automount_service_account_token &&
+      !kubernetes_service_account_v1.installer.automount_service_account_token &&
+      kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].image == jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).image &&
+      kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].env[0].value == jsonencode(local.config) &&
+      google_service_account_iam_member.installer_workload_identity[0].role == "roles/iam.workloadIdentityUser" &&
+      google_service_account_iam_member.installer_workload_identity[0].member == "serviceAccount:test-project.svc.id.goog[braintrust-loop-installer/loop-installer]"
+    )
+    error_message = "The installer must be a single-attempt Kubernetes Job on the services pool, running as the installer account through Workload Identity, and Terraform must wait for it."
   }
-  expect_failures = [data.http.ready]
 }
 
-run "missing_execution_does_not_mark_the_installation_ready" {
+run "skip_workload_identity_grant_when_another_tool_grants_it" {
   command = plan
   module { source = "./modules/gke-loop-bootstrap" }
-  override_data {
-    target = data.http.ready
-    values = {
-      status_code   = 404
-      response_body = "{}"
-    }
+  variables {
+    deploy_service_account_email = "installer@test-project.iam.gserviceaccount.com"
+    options                      = { grant_installer_workload_identity = false }
   }
-  expect_failures = [data.http.ready]
-}
-
-run "started_execution_does_not_mark_the_installation_ready" {
-  command = plan
-  module { source = "./modules/gke-loop-bootstrap" }
-  override_data {
-    target = data.http.ready
-    values = {
-      status_code   = 200
-      response_body = "{\"conditions\":[{\"type\":\"Started\",\"state\":\"CONDITION_SUCCEEDED\"},{\"type\":\"Completed\",\"state\":\"CONDITION_RECONCILING\"}]}"
-    }
+  assert {
+    condition = (
+      length(google_service_account_iam_member.installer_workload_identity) == 0 &&
+      kubernetes_service_account_v1.installer.metadata[0].annotations["iam.gke.io/gcp-service-account"] == var.deploy_service_account_email
+    )
+    error_message = "With grant_installer_workload_identity = false, the module must make no Workload Identity grant and the Job must still run as the installer."
   }
-  expect_failures = [data.http.ready]
 }
 
 run "explicit_retry_executes_the_same_configuration_again" {
