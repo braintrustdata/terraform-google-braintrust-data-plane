@@ -1,0 +1,49 @@
+{
+  "roles": {
+    "state": {
+      "description": "Terraform state objects in the bootstrap state bucket.",
+      "permissions": [
+        "storage.buckets.get",
+        "storage.buckets.getIamPolicy",
+        "storage.objects.create",
+        "storage.objects.delete",
+        "storage.objects.get",
+        "storage.objects.list",
+        "storage.objects.update"
+      ]
+    },
+    "evidence": {
+      "description": "Evidence object creation and list in the bootstrap evidence bucket. No content reads, replacement, or deletion.",
+      "permissions": [
+        "storage.buckets.get",
+        "storage.buckets.getIamPolicy",
+        "storage.objects.create",
+        "storage.objects.list"
+      ]
+    },
+    "key_metadata": {
+      "description": "Metadata and policy reads on the selected bootstrap keys. No cryptographic use or changes.",
+      "permissions": [
+        "cloudkms.cryptoKeyVersions.get",
+        "cloudkms.cryptoKeys.get",
+        "cloudkms.cryptoKeys.getIamPolicy"
+      ]
+    },
+    "external_metadata": {
+      "description": "Role and project reads in external key projects, for readiness checks.",
+      "permissions": [
+        "iam.roles.get",
+        "resourcemanager.projects.get"
+      ]
+    },
+    "license": {
+      "description": "Metadata and version reads on the exact license secrets.",
+      "permissions": [
+        "secretmanager.secrets.get",
+        "secretmanager.secrets.getIamPolicy",
+        "secretmanager.versions.access",
+        "secretmanager.versions.get"
+      ]
+    }
+  }
+}

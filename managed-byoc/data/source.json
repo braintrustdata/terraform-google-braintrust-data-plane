@@ -1,0 +1,10 @@
+{
+  "repository": "braintrustdata/terraform-google-braintrust-data-plane",
+  "commit": "cd98a467db83c2162db7abc7b9162dd523de3eba",
+  "files": {
+    "LICENSE": {
+      "path": "LICENSE",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    }
+  }
+}

@@ -83,8 +83,9 @@ resource "google_secret_manager_secret_iam_member" "runtime" {
   member    = "serviceAccount:${var.runtime_service_account}"
 }
 
+# Set grant_license_access = false if the caller already grants the installer license access.
 resource "google_project_iam_member" "license" {
-  count   = var.options.brainstore_license_secret_name == "" ? 0 : 1
+  count   = var.options.brainstore_license_secret_name == "" || !var.options.grant_license_access ? 0 : 1
   project = data.google_project.current.project_id
   role    = "roles/secretmanager.secretAccessor"
   member  = "serviceAccount:${local.installer_service_account}"

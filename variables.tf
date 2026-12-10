@@ -496,8 +496,9 @@ variable "gke_standard_node_pools" {
     max_unavailable             = optional(number, 0)
     enable_secure_boot          = optional(bool, true)
     enable_integrity_monitoring = optional(bool, true)
+    local_ssd_count             = optional(number)
   }))
-  description = "Node pools for a Standard GKE cluster. The optional workload value lets multiple pools serve one Helm workload. The defaults use the Arm C4A machine series. Standard mode requires at least one pool for the `brainstore` workload using a machine type with bundled Local SSD. This value has no effect in Autopilot mode."
+  description = "Node pools for a Standard GKE cluster. The optional workload value lets multiple pools serve one Helm workload. The defaults use the Arm C4A machine series. Standard mode requires at least one pool for the `brainstore` workload using bundled Local SSD or a positive `local_ssd_count`. This value has no effect in Autopilot mode."
   default = {
     services = {
       machine_type         = "c4a-standard-16"
@@ -542,14 +543,27 @@ variable "gke_standard_node_pools" {
   }
 
   # Brainstore keeps its cache on node ephemeral storage, which must be backed by
-  # Local SSD. Machine types with bundled Local SSD carry `lssd` in the machine
-  # type name, and GKE configures those disks as ephemeral storage automatically.
+  # Local SSD. Bundled Local SSD types carry `lssd` in the machine type name;
+  # other types require an explicit count that GKE validates for the selected
+  # machine type and zone.
   validation {
     condition = var.gke_cluster_mode != "standard" || alltrue([
       for name, pool in var.gke_standard_node_pools :
-      endswith(pool.machine_type, "-lssd") if coalesce(pool.workload, name) == "brainstore"
+      (endswith(pool.machine_type, "-lssd") && pool.local_ssd_count == null) ||
+      (!endswith(pool.machine_type, "-lssd") && pool.local_ssd_count != null) if coalesce(pool.workload, name) == "brainstore"
     ])
-    error_message = "Every pool for the `brainstore` workload must use a machine type with bundled Local SSD, such as `c4a-standard-48-lssd`, `c4-standard-48-lssd`, or `c4d-standard-48-lssd`."
+    error_message = "Every pool for the `brainstore` workload must use either a bundled Local SSD machine type without `local_ssd_count`, or a non-bundled machine type with a positive `local_ssd_count`."
+  }
+
+  validation {
+    condition = alltrue([
+      for _, pool in var.gke_standard_node_pools :
+      pool.local_ssd_count == null ? true : (
+        floor(pool.local_ssd_count) == pool.local_ssd_count &&
+        pool.local_ssd_count >= 1
+      )
+    ])
+    error_message = "`local_ssd_count` must be a positive integer when set."
   }
 }
 
@@ -699,6 +713,7 @@ variable "loop_runtime_options" {
     worker_replicas                 = optional(number, 1)
     worker_helm_values              = optional(string, "")
     brainstore_license_secret_name  = optional(string, "brainstore-license-key")
+    grant_license_access            = optional(bool, true)
     control_plane_telemetry         = optional(string, "status,metrics,usage")
   })
   default  = {}
@@ -714,7 +729,14 @@ variable "enable_loop_runtime" {
 variable "deploy_service_account_email" {
   type        = string
   default     = null
-  description = "Existing deployment account for Terraform-owned worker firewall permissions, also reused for Loop unless its installer account is overridden. Omit when bootstrap already grants firewall access. Initial creation requires IAM custom-role administration."
+  description = "Existing deployment account. Loop reuses it as the installer unless loop_runtime_options.installer_service_account_email overrides it. If manage_isolated_worker_firewall_role is true (default), the module also creates the worker firewall role and grants it to this account. That needs IAM custom-role administration."
+}
+
+variable "manage_isolated_worker_firewall_role" {
+  type        = bool
+  default     = true
+  nullable    = false
+  description = "With deploy_service_account_email, create the worker firewall role and grant it to that account. Set to false if the caller already defines and grants firewall permissions for that account. The deployment account and the Loop installer do not change."
 }
 
 variable "isolated_worker_dns_roles" {

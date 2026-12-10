@@ -5,7 +5,8 @@ data "google_project_iam_custom_roles" "isolated_dns" {
 }
 
 locals {
-  bootstrap_dns_roles = {
+  # Custom roles that earlier project setups created. The module uses an existing pair, if any.
+  standard_dns_roles = {
     zone_list = "projects/${data.google_client_config.current.project}/roles/braintrustIsolatedDnsList"
     records   = "projects/${data.google_client_config.current.project}/roles/braintrustIsolatedDnsRecords"
   }
@@ -17,14 +18,14 @@ locals {
     for role in try(data.google_project_iam_custom_roles.isolated_dns[0].roles, []) : role.name
     if !role.deleted && role.stage != "DISABLED"
   ])
-  # Prefer bootstrap roles, retaining the existing pair until bootstrap is run.
+  # Prefer the standard pair, then the per-deployment pair.
   discovered_dns_roles = [
-    for pair in [local.bootstrap_dns_roles, local.legacy_dns_roles] : pair
+    for pair in [local.standard_dns_roles, local.legacy_dns_roles] : pair
     if alltrue([for role in values(pair) : contains(local.available_dns_roles, role)])
   ]
   known_dns_roles_present = anytrue([
     for role in try(data.google_project_iam_custom_roles.isolated_dns[0].roles, []) :
-    contains(concat(values(local.bootstrap_dns_roles), values(local.legacy_dns_roles)), role.name)
+    contains(concat(values(local.standard_dns_roles), values(local.legacy_dns_roles)), role.name)
   ])
   isolated_dns_roles = var.existing_dns_roles != null ? var.existing_dns_roles : try(local.discovered_dns_roles[0], {
     zone_list = "roles/dns.reader"
@@ -32,7 +33,7 @@ locals {
   })
 }
 
-# Role definitions belong to bootstrap. Forget legacy state without deleting
+# The module does not manage DNS role definitions. Forget legacy state without deleting
 # roles that existing external-dns grants still use, including when workers turn off.
 removed {
   from = google_project_iam_custom_role.isolated_dns_zone_list

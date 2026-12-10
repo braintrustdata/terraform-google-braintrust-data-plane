@@ -6,7 +6,7 @@ locals {
   # Preserve a readable prefix and avoid truncation collisions for long deployments.
   name                 = "${substr(replace(var.deployment_name, "_", "-"), 0, 14)}-${substr(sha256(var.deployment_name), 0, 6)}-isolated-workers"
   labels               = merge(var.custom_labels, { braintrustdeploymentname = var.deployment_name })
-  worker_firewall_role = jsondecode(file("${path.module}/../../managed-byoc/custom-roles/braintrustIsolatedWorkerFirewall.json"))
+  worker_firewall_role = jsondecode(file("${path.module}/roles/worker-firewall.json"))
   subnet               = var.config.existing_subnet_self_link == null ? google_compute_subnetwork.workers[0].self_link : data.google_compute_subnetwork.existing[0].self_link
   node_cidr            = var.config.existing_subnet_self_link == null ? var.config.node_cidr : data.google_compute_subnetwork.existing[0].ip_cidr_range
   ranges               = [local.node_cidr, var.config.pod_cidr, var.config.service_cidr, var.config.control_plane_cidr]
@@ -65,7 +65,7 @@ resource "google_compute_subnetwork" "workers" {
 }
 
 resource "google_project_iam_custom_role" "worker_firewall" {
-  count       = var.deploy_service_account_email == null ? 0 : 1
+  count       = var.deploy_service_account_email == null || !var.manage_firewall_role ? 0 : 1
   project     = data.google_client_config.current.project
   role_id     = "braintrustIsolatedWorkerFirewall_${substr(sha256(var.deployment_name), 0, 12)}"
   title       = local.worker_firewall_role.title
@@ -75,7 +75,7 @@ resource "google_project_iam_custom_role" "worker_firewall" {
 }
 
 resource "google_project_iam_member" "worker_firewall" {
-  count   = var.deploy_service_account_email == null ? 0 : 1
+  count   = var.deploy_service_account_email == null || !var.manage_firewall_role ? 0 : 1
   project = data.google_client_config.current.project
   role    = google_project_iam_custom_role.worker_firewall[0].name
   member  = "serviceAccount:${var.deploy_service_account_email}"

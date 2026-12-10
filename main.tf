@@ -174,6 +174,7 @@ module "gke-standard-node-pool" {
   max_unavailable             = each.value.max_unavailable
   enable_secure_boot          = each.value.enable_secure_boot
   enable_integrity_monitoring = each.value.enable_integrity_monitoring
+  local_ssd_count             = each.value.local_ssd_count
 }
 
 module "gke-iam" {
@@ -214,6 +215,7 @@ module "gke_isolated_workers_network" {
 
   existing_dns_roles           = var.isolated_worker_dns_roles
   deploy_service_account_email = var.deploy_service_account_email
+  manage_firewall_role         = var.manage_isolated_worker_firewall_role
 }
 
 module "gke_isolated_workers_cluster" {

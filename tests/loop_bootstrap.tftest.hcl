@@ -218,3 +218,16 @@ run "explicit_retry_executes_the_same_configuration_again" {
     error_message = "Replacing only the execution trigger must retry the same worker configuration with a new token."
   }
 }
+
+run "skip_license_grant_when_another_tool_grants_it" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables {
+    deploy_service_account_email = "deploy@test-project.iam.gserviceaccount.com"
+    options                      = { grant_license_access = false }
+  }
+  assert {
+    condition     = length(google_project_iam_member.license) == 0 && local.config.license_secret == "brainstore-license-key"
+    error_message = "With grant_license_access = false, the module must make no license grant and the installer must still read the license."
+  }
+}

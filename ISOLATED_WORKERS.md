@@ -56,6 +56,8 @@ override does not change that chart. Defaults in `VERSIONS.json` are updated wit
 data-plane releases, not automatically with every primary chart release.
 `brainstore_license_secret_name` defaults to `brainstore-license-key`; set it to an
 empty string to omit worker telemetry license lookup.
+The module grants the installer read access to that secret. If you already grant
+this access another way, set `loop_runtime_options.grant_license_access = false`.
 
 ### Retrying a failed install
 
@@ -175,14 +177,14 @@ See [Google Workload Identity identifiers](https://docs.cloud.google.com/kuberne
 
 Nodes are private. With `enable_loop_runtime`, IP-based control-plane access is
 private and the installer uses the IAM-authenticated DNS endpoint without CI egress IPs.
-It reuses `loop_runtime_options.installer_service_account_email` (or the firewall
+It reuses `loop_runtime_options.installer_service_account_email` (or
 `deploy_service_account_email`) or gets project-wide `roles/container.admin` for
 chart installation and RBAC. GKE IAM cannot restrict Kubernetes permissions to one
 cluster. The runtime reads only its client bundle; the installer reads bootstrap
 bundles and the optional telemetry license. The Terraform caller needs
 `roles/run.developer` and permission to act as the installer before creating
-the Cloud Run job. Managed bootstrap deployment roles include `roles/run.developer`;
-other callers must receive it before enabling Loop so the grant can propagate.
+the Cloud Run job. Grant `roles/run.developer` before you enable Loop, so that the
+grant can propagate.
 Run and Secret Manager are enabled
 automatically. ServiceAccount token and client-certificate
 authentication to the DNS endpoint remain disabled. See [GKE endpoint access](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation#dns-based_endpoint).
@@ -250,6 +252,11 @@ written only within that zone. Cloud DNS is enabled automatically.
 Deleted, disabled or incomplete custom role pairs fail instead of broadening access;
 use `isolated_worker_dns_roles` to select an explicit pair. Terraform manages their
 grants, not the legacy role definitions.
+
+With `deploy_service_account_email`, the module also creates a worker firewall
+custom role and grants it to that account. This needs custom role administration.
+If you already grant firewall permissions to that account another way, set
+`manage_isolated_worker_firewall_role = false`.
 
 The default namespace is `braintrust-sandbox`; override `external_dns_namespace`
 as needed. Automatic installation uses `external-dns`; standalone workers can

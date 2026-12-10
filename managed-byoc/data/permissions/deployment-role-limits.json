@@ -1,0 +1,29 @@
+{
+  "description": "IAM management limits: the only roles that the deployer can grant or remove, for each policy type. custom: names a role in worker-dns.json.",
+  "project": [
+    "roles/container.defaultNodeServiceAccount",
+    "roles/logging.logWriter",
+    "roles/monitoring.metricWriter",
+    "roles/stackdriver.resourceMetadata.writer",
+    "custom:dns_list"
+  ],
+  "buckets": [
+    "roles/storage.bucketViewer",
+    "roles/storage.legacyBucketReader",
+    "roles/storage.objectAdmin",
+    "roles/storage.objectCreator",
+    "roles/storage.objectUser"
+  ],
+  "keys": [
+    "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  ],
+  "secrets": [
+    "roles/secretmanager.secretAccessor",
+    "roles/secretmanager.secretVersionAdder"
+  ],
+  "service_accounts": [
+    "roles/iam.serviceAccountTokenCreator",
+    "roles/iam.serviceAccountUser",
+    "roles/iam.workloadIdentityUser"
+  ]
+}
