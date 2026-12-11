@@ -57,6 +57,25 @@ variables {
 run "workload_roles_and_grants" {
   command = plan
 
+  # IAM rejects custom role descriptions longer than 256 bytes.
+  assert {
+    condition = alltrue([for role in concat(
+      values(google_project_iam_custom_role.foundation),
+      values(google_project_iam_custom_role.deployment),
+      values(google_project_iam_custom_role.worker_dns),
+      values(google_project_iam_custom_role.license),
+      values(google_project_iam_custom_role.key_metadata),
+      values(google_project_iam_custom_role.external_metadata),
+      [
+        google_project_iam_custom_role.diagnostics,
+        google_project_iam_custom_role.diagnostics_revoke,
+        google_project_iam_custom_role.loop_installer,
+        google_project_iam_custom_role.loop_installer_rbac,
+      ],
+    ) : length(role.description) <= 256])
+    error_message = "Every custom role description must be at most 256 characters."
+  }
+
   assert {
     condition = (
       toset(keys(google_project_iam_custom_role.deployment)) == toset([
