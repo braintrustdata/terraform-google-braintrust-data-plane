@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -238,6 +239,8 @@ def install(api, config, directory):
                              "--values", overrides, "--values", managed, "--wait", "--atomic", "--timeout", "2400s", "--history-max", "5"],
                             env={**os.environ, "KUBECONFIG": kubeconfig}, capture_output=True)
     if result.returncode:
+        # Helm errors name the failed objects and API responses. They contain no chart values.
+        print(result.stderr.decode(errors="replace")[-4000:], file=sys.stderr)
         raise RuntimeError(f"Worker chart installation failed (exit {result.returncode}); inspect worker rollout events")
     wait_for_workers(api, config, deadline)
     print("Loop workers installed; TLS retained in Secret Manager")

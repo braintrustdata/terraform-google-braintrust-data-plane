@@ -9,6 +9,15 @@
         "container.clusters.connect",
         "container.clusters.get"
       ]
+    },
+    "loop_installer_rbac": {
+      "description": "RBAC escalation and binding, so that the installer can create the Roles, ClusterRoles, and bindings of the Sandbox Service chart. Kubernetes allows a role only with permissions that its creator holds through RBAC, and IAM permissions do not count. Granted only on the isolated worker cluster.",
+      "permissions": [
+        "container.clusterRoles.bind",
+        "container.clusterRoles.escalate",
+        "container.roles.bind",
+        "container.roles.escalate"
+      ]
     }
   }
 }

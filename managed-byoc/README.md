@@ -51,7 +51,7 @@ The data plane caller also passes the `kubernetes.isolated_workers` provider for
 | --- | --- |
 | Deployment account | Workload administration in three grant groups (see [Permissions](PERMISSIONS.md)), and separate state, evidence, key metadata, and optional license grants. |
 | Observer account | Cloud health and metrics. The Braintrust support group can impersonate it. |
-| Loop installer account | Kubernetes object administration and license reads for the Loop installer Job. Only the Job uses it, through Workload Identity. |
+| Loop installer account | Kubernetes object administration, RBAC escalation on the isolated worker cluster only, and license reads for the Loop installer Job. Only the Job uses it, through Workload Identity. |
 | Diagnostics entitlement | PAM grants the diagnostics role to a Braintrust engineer for a maximum of 4 hours. No service account. |
 | Default Compute Engine account | The bootstrap removes `roles/editor` from it, unless `remove_default_compute_editor = false`. |
 | State bucket | Private, versioned, encrypted storage for later data plane operations. |
