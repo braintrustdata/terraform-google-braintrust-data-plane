@@ -28,6 +28,10 @@ resource "google_kms_crypto_key" "kms" {
   rotation_period = "31536000s"
   labels          = local.common_labels
 
+  # DELETE destroys every key version, and data encrypted with the key becomes unreadable.
+  # ABANDON removes the key from the Terraform state and leaves the key versions unchanged.
+  deletion_policy = var.kms_key_deletion_policy
+
   lifecycle {
     prevent_destroy = false
   }

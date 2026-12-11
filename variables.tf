@@ -273,6 +273,17 @@ variable "postgres_backup_start_time" {
   default     = "00:30"
 }
 
+variable "postgres_final_backup_retention_days" {
+  type        = number
+  description = "Number of days to keep the final backup that Cloud SQL makes when the PostgreSQL instance is deleted. Set to null to delete the instance without a final backup."
+  default     = 30
+
+  validation {
+    condition     = var.postgres_final_backup_retention_days == null ? true : var.postgres_final_backup_retention_days >= 1 && var.postgres_final_backup_retention_days <= 365 && floor(var.postgres_final_backup_retention_days) == var.postgres_final_backup_retention_days
+    error_message = "The final backup retention must be null or an integer from 1 through 365 days."
+  }
+}
+
 variable "postgres_maintenance_window" {
   type = object({
     day          = number
@@ -306,6 +317,20 @@ variable "postgres_deletion_protection" {
   description = "Whether to protect the Cloud SQL for PostgreSQL instance from deletion."
   type        = bool
   default     = true
+}
+
+#----------------------------------------------------------------------------------------------
+# KMS
+#----------------------------------------------------------------------------------------------
+variable "kms_key_deletion_policy" {
+  type        = string
+  description = "What Terraform does with the KMS key when the key is destroyed. ABANDON leaves the key and its versions in the project, so that retained buckets and database backups stay readable. DELETE destroys every key version. PREVENT makes the destroy fail."
+  default     = "ABANDON"
+
+  validation {
+    condition     = contains(["ABANDON", "DELETE", "PREVENT"], var.kms_key_deletion_policy)
+    error_message = "The KMS key deletion policy must be ABANDON, DELETE, or PREVENT."
+  }
 }
 
 #----------------------------------------------------------------------------------------------
@@ -403,6 +428,17 @@ variable "gcs_force_destroy" {
   description = "Whether to force destroy the GCS buckets."
   type        = bool
   default     = false
+}
+
+variable "gcs_bucket_deletion_policy" {
+  type        = string
+  description = "What Terraform does with the Brainstore, API, and access log buckets when they are destroyed. DELETE deletes each bucket. ABANDON removes each bucket from the Terraform state and leaves the bucket and its objects in the project. PREVENT makes the destroy fail."
+  default     = "DELETE"
+
+  validation {
+    condition     = contains(["ABANDON", "DELETE", "PREVENT"], var.gcs_bucket_deletion_policy)
+    error_message = "The bucket deletion policy must be ABANDON, DELETE, or PREVENT."
+  }
 }
 
 variable "gcs_soft_delete_retention_days" {

@@ -39,6 +39,17 @@ variable "gcs_force_destroy" {
   default     = false
 }
 
+variable "gcs_bucket_deletion_policy" {
+  type        = string
+  description = "What Terraform does with the Brainstore, API, and access log buckets when they are destroyed. DELETE deletes each bucket. ABANDON removes each bucket from the Terraform state and leaves the bucket and its objects in the project. PREVENT makes the destroy fail."
+  default     = "DELETE"
+
+  validation {
+    condition     = contains(["ABANDON", "DELETE", "PREVENT"], var.gcs_bucket_deletion_policy)
+    error_message = "The bucket deletion policy must be ABANDON, DELETE, or PREVENT."
+  }
+}
+
 variable "gcs_versioning_enabled" {
   type        = bool
   description = "Boolean to enable versioning on Braintrust GCS buckets."
