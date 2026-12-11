@@ -1,10 +1,9 @@
 variable "deployment_name" { type = string }
-variable "region" { type = string }
 variable "endpoint" { type = string }
 variable "deploy_service_account_email" {
   type        = string
   default     = null
-  description = "Existing deployment service account. Null creates an installer with project Kubernetes administration."
+  description = "Existing installer service account. Null creates an installer with project Kubernetes administration."
   validation {
     condition     = var.deploy_service_account_email == null || can(regex("^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\\.gserviceaccount\\.com$", var.deploy_service_account_email))
     error_message = "The deployment identity must be a Google service account email, or null to create an installer automatically."
@@ -34,11 +33,12 @@ variable "workers" {
 }
 variable "options" {
   type = object({
-    services_version               = optional(string)
-    worker_replicas                = optional(number, 1)
-    worker_helm_values             = optional(string, "")
-    brainstore_license_secret_name = optional(string, "brainstore-license-key")
-    control_plane_telemetry        = optional(string, "status,metrics,usage")
+    services_version                  = optional(string)
+    worker_replicas                   = optional(number, 1)
+    worker_helm_values                = optional(string, "")
+    brainstore_license_secret_name    = optional(string, "brainstore-license-key")
+    grant_installer_workload_identity = optional(bool, true)
+    control_plane_telemetry           = optional(string, "status,metrics,usage")
   })
   default  = {}
   nullable = false

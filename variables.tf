@@ -719,7 +719,9 @@ variable "loop_runtime_options" {
     worker_replicas                 = optional(number, 1)
     worker_helm_values              = optional(string, "")
     brainstore_license_secret_name  = optional(string, "brainstore-license-key")
-    control_plane_telemetry         = optional(string, "status,metrics,usage")
+    # Bind the installer Job's Kubernetes service account to the installer account. Needs setIamPolicy on that account.
+    grant_installer_workload_identity = optional(bool, true)
+    control_plane_telemetry           = optional(string, "status,metrics,usage")
   })
   default  = {}
   nullable = false

@@ -6,6 +6,14 @@ module "braintrust-data-plane" {
   source = "github.com/braintrustdata/terraform-google-braintrust-data-plane"
   # Append '?ref=<version_tag>' to lock to a specific version of the module.
 
+  # The module creates the Loop installer Job on the isolated worker cluster with this provider.
+  # See provider.tf. It is unused unless enable_loop_runtime is true.
+  providers = {
+    google                      = google
+    google-beta                 = google-beta
+    kubernetes.isolated_workers = kubernetes.isolated_workers
+  }
+
   ### Examples below are shown with the module defaults. You do not have to uncomment them
   ### unless you want to change the default value.
   ### The default values are for production-sized deployments.
