@@ -2,9 +2,11 @@ terraform {
   required_version = ">= 1.9"
 
   required_providers {
-    http = {
-      source  = "hashicorp/http"
-      version = ">= 3.4, < 4.0"
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = ">= 2.31, < 4.0"
+      # The Loop installer Job runs on the isolated worker cluster, never on the primary cluster.
+      configuration_aliases = [kubernetes.isolated_workers]
     }
     google = {
       source  = "hashicorp/google"

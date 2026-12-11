@@ -1,3 +1,7 @@
+mock_provider "kubernetes" {}
+mock_provider "kubernetes" {
+  alias = "isolated_workers"
+}
 mock_provider "google" {
   mock_resource "google_service_account" {
     defaults = {
@@ -35,14 +39,6 @@ mock_provider "google" {
 }
 mock_provider "google-beta" {}
 mock_provider "random" {}
-mock_provider "http" {
-  mock_data "http" {
-    defaults = {
-      status_code   = 200
-      response_body = "{\"conditions\":[{\"type\":\"Completed\",\"state\":\"CONDITION_SUCCEEDED\"}]}"
-    }
-  }
-}
 
 variables { deployment_name = "braintrust" }
 
@@ -268,6 +264,15 @@ run "overlap_is_rejected" {
     }
   }
   expect_failures = [terraform_data.network_contract]
+}
+
+run "loop_rejects_an_arm_services_pool" {
+  command = plan
+  variables {
+    enable_loop_runtime  = true
+    gke_isolated_workers = { services_pool = { machine_type = "c4a-standard-4" } }
+  }
+  expect_failures = [var.gke_isolated_workers]
 }
 
 run "arm_workers_are_rejected" {
@@ -712,6 +717,31 @@ run "loop_flag_provisions_its_dependencies" {
   assert {
     condition     = toset(module.gke_isolated_workers_pool[0].node_locations) == toset(["us-central1-a"])
     error_message = "The Loop flag must default the worker pool to one cluster zone."
+  }
+}
+
+run "loop_installer_never_reuses_the_deployment_account" {
+  command = apply
+  variables {
+    enable_loop_runtime          = true
+    deploy_service_account_email = "deploy@braintrust-test.iam.gserviceaccount.com"
+  }
+  assert {
+    condition     = module.gke_loop_bootstrap[0].installer_service_account != var.deploy_service_account_email
+    error_message = "The installer Job must run as a dedicated account, never as the Terraform deployment account."
+  }
+}
+
+run "loop_installer_uses_the_supplied_installer_account" {
+  command = apply
+  variables {
+    enable_loop_runtime          = true
+    deploy_service_account_email = "deploy@braintrust-test.iam.gserviceaccount.com"
+    loop_runtime_options         = { installer_service_account_email = "installer@braintrust-test.iam.gserviceaccount.com" }
+  }
+  assert {
+    condition     = module.gke_loop_bootstrap[0].installer_service_account == "installer@braintrust-test.iam.gserviceaccount.com"
+    error_message = "A supplied installer account must be used as is."
   }
 }
 

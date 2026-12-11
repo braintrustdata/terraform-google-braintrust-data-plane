@@ -169,6 +169,13 @@ output "gke_isolated_workers" {
   value       = local.isolated_workers_output
 }
 
+output "loop_installer_kubernetes" {
+  description = "Worker cluster API endpoint for the kubernetes.isolated_workers provider, which creates the Loop installer Job. Authenticate with a Google access token. Null without enable_loop_runtime."
+  value = var.enable_loop_runtime ? {
+    host = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
+  } : null
+}
+
 locals {
   loop_runtime_helm_values_yaml = var.enable_loop_runtime ? module.gke_loop_bootstrap[0].helm_values_yaml : yamlencode({ loopRuntime = { enabled = false } })
 }
