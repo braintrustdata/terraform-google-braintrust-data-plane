@@ -266,6 +266,15 @@ run "overlap_is_rejected" {
   expect_failures = [terraform_data.network_contract]
 }
 
+run "loop_rejects_an_arm_services_pool" {
+  command = plan
+  variables {
+    enable_loop_runtime  = true
+    gke_isolated_workers = { services_pool = { machine_type = "c4a-standard-4" } }
+  }
+  expect_failures = [var.gke_isolated_workers]
+}
+
 run "arm_workers_are_rejected" {
   command = plan
   variables {

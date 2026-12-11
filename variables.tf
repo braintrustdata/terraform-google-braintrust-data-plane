@@ -868,6 +868,11 @@ variable "gke_isolated_workers" {
     error_message = "Workers require an Intel C3 or C4 machine type with bundled Local SSD."
   }
   validation {
+    # The Loop installer Job runs on the services pool, and its pinned Helm binary is amd64.
+    condition     = !var.enable_loop_runtime || !can(regex("^(c4a|t2a|n4a)-", var.gke_isolated_workers.services_pool.machine_type))
+    error_message = "With Loop, the services pool requires an x86 machine type, because the Loop installer runs there with an amd64 Helm binary. Arm C4A, T2A, and N4A machine types are not supported."
+  }
+  validation {
     condition = !var.enable_loop_runtime && !var.gke_isolated_workers.enabled ? true : (
       var.gke_isolated_workers.total_min_node_count >= 1 && floor(var.gke_isolated_workers.total_min_node_count) == var.gke_isolated_workers.total_min_node_count &&
       var.gke_isolated_workers.total_max_node_count >= var.gke_isolated_workers.total_min_node_count && floor(var.gke_isolated_workers.total_max_node_count) == var.gke_isolated_workers.total_max_node_count &&
