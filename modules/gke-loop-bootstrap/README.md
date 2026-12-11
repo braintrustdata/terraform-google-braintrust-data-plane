@@ -26,7 +26,9 @@ module "loop" {
   deployment_name              = var.deployment_name
   endpoint                     = module.platform.worker_api_dns_endpoint
   runtime_service_account      = module.platform.loop_runtime_service_account
-  deploy_service_account_email = var.deploy_service_account_email
+  # Optional. A dedicated installer account, never the Terraform deployment account.
+  # Null creates an installer account.
+  deploy_service_account_email = var.loop_installer_service_account_email
   workers                      = module.platform.workers
 }
 
@@ -46,8 +48,12 @@ defaults to `braintrust-sandbox` and the DNS service account is `external-dns`.
 Workers need the documented [KVM, storage and network configuration](../../ISOLATED_WORKERS.md).
 The supplied runtime identity needs Workload Identity and API/Brainstore bucket
 access; the module adds client-bundle access only. The installer account needs
-Kubernetes administration; omitting that account creates a project Kubernetes
-administrator automatically. The installer runs as a Kubernetes Job in the
+Kubernetes administration, including RBAC `escalate` and `bind` on Roles and
+ClusterRoles; omitting that account creates a project Kubernetes administrator
+automatically. Despite its name, `deploy_service_account_email` is the installer
+account. Use a dedicated account, never the Terraform deployment account: any pod
+that runs as `braintrust-loop-installer/loop-installer` in a cluster of the project
+can act as the installer account through the Workload Identity grant. The installer runs as a Kubernetes Job in the
 `braintrust-loop-installer` namespace, on amd64 nodes labeled
 `braintrust.io/workload=sandbox-system`, with outbound HTTPS and Google API access.
 Its Kubernetes service account `loop-installer` runs as the installer account through

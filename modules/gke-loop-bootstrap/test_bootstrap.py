@@ -151,6 +151,21 @@ class BootstrapTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, f"last error: {expected}"):
                     bootstrap.Api().access_token()
 
+    def test_metadata_token_recovers_after_an_error(self):
+        opener = Mock()
+        opener.open.side_effect = [
+            bootstrap.urllib.error.HTTPError("http://metadata", 404, "Not Found", {}, None),
+            io.BytesIO(b'{"access_token":"late-token","expires_in":3600}'),
+        ]
+        with patch.object(bootstrap.urllib.request, "build_opener", return_value=opener), \
+                patch.object(bootstrap.time, "monotonic", return_value=0), \
+                patch.object(bootstrap.time, "sleep") as sleep:
+            api = bootstrap.Api()
+            self.assertEqual(api.access_token(), "late-token")
+            self.assertEqual(api.access_token(), "late-token")
+        self.assertEqual(opener.open.call_count, 2)
+        sleep.assert_called_once_with(10)
+
     def test_first_install_generates_persists_and_reuses_tls(self):
         api, cfg = FakeApi(), config()
         with tempfile.TemporaryDirectory() as directory:
