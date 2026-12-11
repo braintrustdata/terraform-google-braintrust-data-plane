@@ -262,6 +262,16 @@ run "loop_compatibility_without_interactive_access" {
   }
   assert {
     condition = (
+      toset(google_project_iam_custom_role.loop_installer_rbac.permissions) == toset([
+        "container.clusterRoles.bind", "container.clusterRoles.escalate", "container.roles.bind", "container.roles.escalate"
+      ]) &&
+      google_project_iam_member.loop_installer_rbac.member == "serviceAccount:installer@customer-project.iam.gserviceaccount.com" &&
+      google_project_iam_member.loop_installer_rbac.condition[0].expression == "resource.name.endsWith(\"/clusters/${var.deployment_name}-gke-isolated-workers\")"
+    )
+    error_message = "The Loop installer has RBAC escalate and bind only on the isolated worker cluster."
+  }
+  assert {
+    condition = (
       google_project_iam_member.deployment["loop_secrets"].condition[0].title == "module_loop_tls_secrets" &&
       strcontains(google_project_iam_member.deployment["loop_secrets"].condition[0].expression, "projects/123456789012/secrets/customer-${substr(sha256("customer"), 0, 6)}-loop-") &&
       strcontains(google_project_iam_member.deployment["loop_secrets"].condition[0].expression, "projects/123456789012/secrets/customer-loop-client-tls") &&
