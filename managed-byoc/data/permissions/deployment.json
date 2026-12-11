@@ -427,6 +427,15 @@
         "secretmanager.secrets.create"
       ]
     },
+    "loop_run_cleanup": {
+      "group": "project_wide",
+      "description": "Refresh and delete the Cloud Run installer job of a data plane that ran Loop before the installer moved to a Kubernetes Job. No job creation or execution.",
+      "permissions": [
+        "run.jobs.delete",
+        "run.jobs.get",
+        "run.operations.get"
+      ]
+    },
     "loop_secrets": {
       "group": "data_plane",
       "description": "Loop worker TLS secrets. Their grants are in iam_secrets.",

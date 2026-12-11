@@ -51,7 +51,7 @@ The data plane caller also passes the `kubernetes.isolated_workers` provider for
 | --- | --- |
 | Deployment account | Workload administration in three grant groups (see [Permissions](PERMISSIONS.md)), and separate state, evidence, key metadata, and optional license grants. |
 | Observer account | Cloud health and metrics. The Braintrust support group can impersonate it. |
-| Loop installer account | Kubernetes object administration, RBAC escalate and bind on the project, and license reads for the Loop installer Job. Only the Job uses it, through Workload Identity. |
+| Loop installer account | Kubernetes object administration, RBAC escalate and bind on the project, and license reads for the Loop installer Job, which uses it through Workload Identity. Deployment controls who can use it: Deployment creates the Job and can grant Workload Identity on the account, also to itself. During a PAM grant, diagnostics can also reach it. See [Permissions](PERMISSIONS.md). |
 | Diagnostics entitlement | PAM grants the diagnostics role to a Braintrust engineer for a maximum of 4 hours. No service account. |
 | Default Compute Engine account | The bootstrap removes `roles/editor` from it, unless `remove_default_compute_editor = false`. |
 | State bucket | Private, versioned, encrypted storage for later data plane operations. |
@@ -109,7 +109,7 @@ A commit without the file implements contract 1.
 | Contract | Change |
 | --- | --- |
 | 1 | Initial v2 bootstrap. |
-| 2 | Adds the Loop installer account, `data/permissions/loop-installer.json`, and the `loop_installer_service_account` output. Deployment can grant only Workload Identity on the installer account and cannot act as any bootstrap account. |
+| 2 | Adds the Loop installer account, `data/permissions/loop-installer.json`, and the `loop_installer_service_account` output. Deployment can grant only Workload Identity on the installer account. It has no IAM `actAs` on any bootstrap account, but it can use the installer account through Workload Identity. |
 
 ## Procedure for the retention handoff
 
