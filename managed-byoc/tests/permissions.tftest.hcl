@@ -34,6 +34,15 @@ override_resource {
     email     = "observer@customer-project.iam.gserviceaccount.com"
   }
 }
+override_resource {
+  override_during = plan
+  target          = google_service_account.bootstrap["installer"]
+  values = {
+    unique_id = "333333333333333333333"
+    name      = "projects/customer-project/serviceAccounts/installer@customer-project.iam.gserviceaccount.com"
+    email     = "installer@customer-project.iam.gserviceaccount.com"
+  }
+}
 
 variables {
   project_id                        = "customer-project"
@@ -48,12 +57,30 @@ variables {
 run "workload_roles_and_grants" {
   command = plan
 
+  # IAM rejects custom role descriptions longer than 256 bytes.
+  assert {
+    condition = alltrue([for role in concat(
+      values(google_project_iam_custom_role.foundation),
+      values(google_project_iam_custom_role.deployment),
+      values(google_project_iam_custom_role.worker_dns),
+      values(google_project_iam_custom_role.license),
+      values(google_project_iam_custom_role.key_metadata),
+      values(google_project_iam_custom_role.external_metadata),
+      [
+        google_project_iam_custom_role.diagnostics,
+        google_project_iam_custom_role.diagnostics_revoke,
+        google_project_iam_custom_role.loop_installer,
+      ],
+    ) : length(role.description) <= 256])
+    error_message = "Every custom role description must be at most 256 characters."
+  }
+
   assert {
     condition = (
       toset(keys(google_project_iam_custom_role.deployment)) == toset([
-        "read", "services", "kubernetes", "cloudsql_users", "loop_run", "dns",
-        "iam_project", "iam_buckets", "iam_keys", "iam_secrets", "iam_service_accounts", "service_account_create", "service_account_use", "service_accounts", "service_identity",
-        "gke", "network", "psa", "sql", "redis", "kms", "storage", "storage_create", "secrets", "secret_create", "loop_secrets", "loop_storage", "firewall"
+        "read", "services", "kubernetes", "cloudsql_users", "dns",
+        "iam_project", "iam_buckets", "iam_keys", "iam_secrets", "iam_service_accounts", "iam_loop_installer", "service_account_create", "service_account_use", "service_accounts", "service_identity",
+        "gke", "network", "psa", "sql", "redis", "kms", "storage", "storage_create", "secrets", "secret_create", "loop_secrets", "loop_storage", "loop_run_cleanup", "firewall"
       ]) &&
       toset(keys(google_project_iam_member.deployment)) == toset(keys(google_project_iam_custom_role.deployment)) &&
       alltrue([for grant in google_project_iam_member.deployment :
@@ -113,7 +140,7 @@ run "workload_roles_and_grants" {
     error_message = "Only the IAM management roles, and the unchanged Loop DNS role, can change IAM policies."
   }
   assert {
-    condition = alltrue([for name in ["iam_project", "iam_buckets", "iam_keys", "iam_secrets", "iam_service_accounts"] :
+    condition = alltrue([for name in ["iam_project", "iam_buckets", "iam_keys", "iam_secrets", "iam_service_accounts", "iam_loop_installer"] :
       strcontains(google_project_iam_member.deployment[name].condition[0].expression, "modifiedGrantsByRole")
     ])
     error_message = "Every IAM management grant must limit the roles that the deployer can grant."
@@ -122,15 +149,18 @@ run "workload_roles_and_grants" {
     condition = (
       strcontains(google_project_iam_member.deployment["iam_service_accounts"].condition[0].expression, "/serviceAccounts/111111111111111111111") &&
       strcontains(google_project_iam_member.deployment["iam_service_accounts"].condition[0].expression, "/serviceAccounts/222222222222222222222") &&
+      strcontains(google_project_iam_member.deployment["iam_service_accounts"].condition[0].expression, "/serviceAccounts/333333333333333333333") &&
       strcontains(google_project_iam_member.deployment["service_accounts"].condition[0].expression, "/serviceAccounts/111111111111111111111") &&
+      strcontains(google_project_iam_member.deployment["service_accounts"].condition[0].expression, "/serviceAccounts/333333333333333333333") &&
       google_project_iam_custom_role.deployment["service_account_use"].permissions == toset(["iam.serviceAccounts.actAs"]) &&
       !contains(google_project_iam_custom_role.deployment["service_accounts"].permissions, "iam.serviceAccounts.actAs") &&
-      !strcontains(google_project_iam_member.deployment["service_account_use"].condition[0].expression, "/serviceAccounts/111111111111111111111") &&
-      strcontains(google_project_iam_member.deployment["service_account_use"].condition[0].expression, "/serviceAccounts/222222222222222222222") &&
+      alltrue([for id in ["111111111111111111111", "222222222222222222222", "333333333333333333333"] :
+        strcontains(google_project_iam_member.deployment["service_account_use"].condition[0].expression, "/serviceAccounts/${id}")
+      ]) &&
       !strcontains(google_project_iam_member.deployment["iam_project"].condition[0].expression, "roles/owner") &&
       strcontains(google_project_iam_member.deployment["iam_project"].condition[0].expression, "roles/container.defaultNodeServiceAccount")
     )
-    error_message = "IAM management grants must exclude the bootstrap accounts, except actAs on the deployer, and allow only the node roles on the project."
+    error_message = "IAM management grants and actAs must exclude the bootstrap accounts, and allow only the node roles on the project."
   }
   assert {
     condition = alltrue([for name in ["gke", "network", "psa", "sql", "redis", "kms", "storage", "storage_create", "secrets", "secret_create", "loop_secrets", "loop_storage"] :
@@ -140,7 +170,7 @@ run "workload_roles_and_grants" {
     error_message = "Data plane grants must have name conditions on deployment_name."
   }
   assert {
-    condition = alltrue([for name in ["read", "services", "kubernetes", "cloudsql_users", "loop_run", "dns", "service_account_create", "service_identity"] :
+    condition = alltrue([for name in ["read", "services", "kubernetes", "cloudsql_users", "dns", "service_account_create", "service_identity"] :
       length(google_project_iam_member.deployment[name].condition) == 0
     ])
     error_message = "Project-wide grants have no conditions."
@@ -223,13 +253,33 @@ run "loop_compatibility_without_interactive_access" {
   }
   assert {
     condition = (
-      alltrue([for permission in ["run.jobs.create", "run.jobs.update", "run.jobs.delete", "run.jobs.run", "run.executions.get", "run.operations.get"] :
-        contains(google_project_iam_custom_role.deployment["loop_run"].permissions, permission)
-      ]) &&
-      alltrue([for permission in google_project_iam_custom_role.deployment["loop_run"].permissions : startswith(permission, "run.")]) &&
-      length(google_project_iam_member.deployment["loop_run"].condition) == 0
+      toset(flatten([for role in google_project_iam_custom_role.deployment : [for permission in role.permissions : permission if startswith(permission, "run.")]])) == toset(["run.jobs.delete", "run.jobs.get", "run.operations.get"]) &&
+      length(google_project_iam_member.deployment["loop_run_cleanup"].condition) == 0 &&
+      google_project_iam_custom_role.deployment["iam_loop_installer"].permissions == toset(["iam.serviceAccounts.setIamPolicy"]) &&
+      strcontains(google_project_iam_member.deployment["iam_loop_installer"].condition[0].expression, "hasOnly([\"roles/iam.workloadIdentityUser\"])") &&
+      strcontains(google_project_iam_member.deployment["iam_loop_installer"].condition[0].expression, "resource.name.endsWith(\"/serviceAccounts/333333333333333333333\")") &&
+      !strcontains(google_project_iam_member.deployment["iam_loop_installer"].condition[0].expression, "111111111111111111111")
     )
-    error_message = "Loop installation requires Cloud Run job lifecycle permissions, limited to the Cloud Run API."
+    error_message = "The installer Job replaces Cloud Run. The deployer can only refresh and delete a remaining Cloud Run job, and can grant only Workload Identity on the Loop installer account."
+  }
+  assert {
+    condition = (
+      toset(google_project_iam_custom_role.loop_installer.permissions) == setunion(
+        toset(google_project_iam_custom_role.deployment["kubernetes"].permissions),
+        toset([
+          "container.clusters.connect", "container.clusters.get",
+          "container.clusterRoles.bind", "container.clusterRoles.escalate", "container.roles.bind", "container.roles.escalate",
+        ])
+      ) &&
+      length(setintersection(toset(google_project_iam_custom_role.loop_installer.permissions), toset([
+        "container.pods.exec", "container.pods.attach", "container.serviceAccounts.createToken", "container.clusters.create", "container.clusters.delete"
+      ]))) == 0 &&
+      google_project_iam_member.loop_installer.member == "serviceAccount:installer@customer-project.iam.gserviceaccount.com" &&
+      google_project_iam_member.loop_installer.role == google_project_iam_custom_role.loop_installer.name &&
+      length(google_project_iam_member.loop_installer.condition) == 0 &&
+      output.bootstrap.loop_installer_service_account == "installer@customer-project.iam.gserviceaccount.com"
+    )
+    error_message = "The Loop installer account has the deployer Kubernetes permissions, cluster connect, and RBAC escalate and bind on the project, without interactive access, token creation, or cluster lifecycle."
   }
   assert {
     condition = (
@@ -312,9 +362,14 @@ run "exact_license_grants" {
       alltrue([for ref, grant in google_secret_manager_secret_iam_member.license :
         grant.secret_id == ref && grant.member == "serviceAccount:deployment@customer-project.iam.gserviceaccount.com"
       ]) &&
-      !strcontains(google_project_iam_member.deployment["iam_secrets"].condition[0].expression, "brainstore-license-key")
+      !strcontains(google_project_iam_member.deployment["iam_secrets"].condition[0].expression, "brainstore-license-key") &&
+      toset(keys(google_secret_manager_secret_iam_member.loop_installer_license)) == toset(keys(google_secret_manager_secret_iam_member.license)) &&
+      alltrue([for ref, grant in google_secret_manager_secret_iam_member.loop_installer_license :
+        grant.secret_id == ref && grant.role == google_project_iam_custom_role.license["customer-project"].name &&
+        grant.member == "serviceAccount:installer@customer-project.iam.gserviceaccount.com"
+      ])
     )
-    error_message = "License grants must be read-only on exact references. The IAM management grants can give the Loop installer read access on the exact secrets."
+    error_message = "License grants must be read-only on exact references, for the deployer and the Loop installer account."
   }
 }
 

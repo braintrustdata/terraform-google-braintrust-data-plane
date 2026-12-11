@@ -1,4 +1,4 @@
-"""Install isolated Loop workers. Credentials stay in Secret Manager and the cluster."""
+"""Install isolated Loop workers from a Kubernetes Job. Credentials stay in Secret Manager and the cluster."""
 import base64
 import hashlib
 import io
@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -30,8 +31,22 @@ class Api:
                 headers={"Metadata-Flavor": "Google"},
             )
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            with opener.open(req, timeout=10) as response:
-                value = json.load(response)
+            # A new Workload Identity binding can take minutes to reach the GKE metadata server.
+            deadline = time.monotonic() + 600
+            while True:
+                try:
+                    with opener.open(req, timeout=10) as response:
+                        value = json.load(response)
+                    break
+                except urllib.error.HTTPError as error:
+                    # An HTTP status usually means a missing Workload Identity binding.
+                    last_error = f"HTTP {error.code}"
+                except (urllib.error.URLError, OSError) as error:
+                    # A socket error means the metadata server is unreachable.
+                    last_error = f"{type(error).__name__}: {getattr(error, 'reason', error)}"
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"The installer could not get a token from the GKE metadata server (last error: {last_error})") from None
+                time.sleep(10)
             self.token = value["access_token"]
             self.expires = time.monotonic() + value["expires_in"] - 60
         return self.token
@@ -229,6 +244,8 @@ def install(api, config, directory):
                              "--values", overrides, "--values", managed, "--wait", "--atomic", "--timeout", "2400s", "--history-max", "5"],
                             env={**os.environ, "KUBECONFIG": kubeconfig}, capture_output=True)
     if result.returncode:
+        # Helm errors name the failed objects and API responses. They contain no chart values.
+        print(result.stderr.decode(errors="replace")[-4000:], file=sys.stderr)
         raise RuntimeError(f"Worker chart installation failed (exit {result.returncode}); inspect worker rollout events")
     wait_for_workers(api, config, deadline)
     print("Loop workers installed; TLS retained in Secret Manager")

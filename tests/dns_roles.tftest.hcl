@@ -1,3 +1,7 @@
+mock_provider "kubernetes" {}
+mock_provider "kubernetes" {
+  alias = "isolated_workers"
+}
 mock_provider "google" {
   mock_data "google_client_config" {
     defaults = { project = "braintrust-test", region = "us-central1" }

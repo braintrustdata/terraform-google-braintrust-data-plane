@@ -35,7 +35,7 @@ Do not copy Terraform state, `.terraform` directories, or customer values into e
 ### Key architecture concepts
 
 - Define resources in their owning submodules (buckets in `storage`, IAM grants in `gke-iam`); root only wires modules.
-- This module creates VPC, GKE, Cloud SQL, Redis, GCS, and IAM resources. With `enable_loop_runtime`, it also owns the isolated Loop worker backend: an installer job deploys Sandbox Service and retains its TLS in Secret Manager. Worker image and capacity settings belong to that bootstrap so Terraform and direct Helm consumers use the same installation. The primary Braintrust application release and its configuration remain in the separate app module or Helm deployment.
+- This module creates VPC, GKE, Cloud SQL, Redis, GCS, and IAM resources. With `enable_loop_runtime`, it also owns the isolated Loop worker backend: an installer Kubernetes Job on the worker cluster's services pool deploys Sandbox Service and retains its TLS in Secret Manager. The Job runs as the installer account through Workload Identity, and callers pass the `kubernetes.isolated_workers` provider for it. Worker image and capacity settings belong to that bootstrap so Terraform and direct Helm consumers use the same installation. The primary Braintrust application release and its configuration remain in the separate app module or Helm deployment.
 - **`deployment_name`** prefixes all resource names and must be unique per deployment in the same GCP project.
 - **Workload Identity** is used to grant GKE pods access to GCP resources. The `gke-iam` module creates GCP service accounts and binds them to Kubernetes service accounts via `roles/iam.workloadIdentityUser`.
 

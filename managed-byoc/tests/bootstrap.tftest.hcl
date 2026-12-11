@@ -57,7 +57,7 @@ run "default_foundation" {
   }
 
   assert {
-    condition     = length(google_service_account.bootstrap) == 2 && !contains(keys(google_service_account.bootstrap), "diagnostics")
+    condition     = toset(keys(google_service_account.bootstrap)) == toset(["deployment", "observer", "installer"])
     error_message = "Diagnostics must not use a service account."
   }
 

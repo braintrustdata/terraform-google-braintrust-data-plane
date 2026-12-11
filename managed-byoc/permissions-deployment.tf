@@ -45,8 +45,8 @@ locals {
     for name in sort(keys(local.service_accounts)) :
     "resource.name.endsWith(${jsonencode("/serviceAccounts/${google_service_account.bootstrap[name].unique_id}")})"
   ])})"
-  # The deployer can act as itself, because the Loop installer job runs as the deployer.
-  exclude_observer_account = "!resource.name.endsWith(${jsonencode("/serviceAccounts/${google_service_account.bootstrap["observer"].unique_id}")})"
+  # The deployer can grant only Workload Identity on the Loop installer account, for the installer Job.
+  loop_installer_account = "resource.name.endsWith(${jsonencode("/serviceAccounts/${google_service_account.bootstrap["installer"].unique_id}")})"
 
   # Name prefixes of the data plane. The isolated worker and Loop resources use a short prefix with a hash.
   name_conditions = var.enable_name_conditions
@@ -100,12 +100,13 @@ locals {
       for role in roles : startswith(role, "custom:") ? google_project_iam_custom_role.worker_dns[trimprefix(role, "custom:")].name : role
     ] if kind != "description"
   }
-  allowed_project_roles = local.allowed_roles.project
-  allowed_bucket_roles  = local.allowed_roles.buckets
-  allowed_key_roles     = local.allowed_roles.keys
-  allowed_secret_roles  = local.allowed_roles.secrets
-  allowed_account_roles = local.allowed_roles.service_accounts
-  role_limit            = "api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', [])"
+  allowed_project_roles        = local.allowed_roles.project
+  allowed_bucket_roles         = local.allowed_roles.buckets
+  allowed_key_roles            = local.allowed_roles.keys
+  allowed_secret_roles         = local.allowed_roles.secrets
+  allowed_account_roles        = local.allowed_roles.service_accounts
+  allowed_loop_installer_roles = local.allowed_roles.loop_installer_account
+  role_limit                   = "api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', [])"
 
   loop_secret_condition = join(" || ", flatten([for suffix in local.loop_secret_suffixes : [
     "(resource.type == 'secretmanager.googleapis.com/Secret' && resource.name.endsWith('${suffix}'))",
@@ -126,7 +127,8 @@ locals {
     iam_secrets          = [{ always = "${local.role_limit}.hasOnly(${jsonencode(local.allowed_secret_roles)})" }, { name = local.name_condition.secrets }]
     iam_service_accounts = [{ always = "${local.role_limit}.hasOnly(${jsonencode(local.allowed_account_roles)})" }, { always = local.exclude_bootstrap_accounts }]
     service_accounts     = [{ always = local.exclude_bootstrap_accounts }]
-    service_account_use  = [{ always = local.exclude_observer_account }]
+    iam_loop_installer   = [{ always = "${local.role_limit}.hasOnly(${jsonencode(local.allowed_loop_installer_roles)})" }, { always = local.loop_installer_account }]
+    service_account_use  = [{ always = local.exclude_bootstrap_accounts }]
     gke                  = [{ name = local.name_condition.gke }]
     network              = [{ name = "${local.name_condition.network} || ${local.name_condition.addresses}" }]
     psa                  = [{ name = local.psa_condition }]

@@ -206,22 +206,6 @@
         "cloudsql.users.list"
       ]
     },
-    "loop_run": {
-      "group": "project_wide",
-      "description": "Loop installer Cloud Run job lifecycle. The job runs as Deployment.",
-      "permissions": [
-        "run.executions.get",
-        "run.executions.list",
-        "run.jobs.create",
-        "run.jobs.delete",
-        "run.jobs.get",
-        "run.jobs.list",
-        "run.jobs.run",
-        "run.jobs.runWithOverrides",
-        "run.jobs.update",
-        "run.operations.get"
-      ]
-    },
     "dns": {
       "group": "project_wide",
       "description": "Private DNS for Loop discovery. Braintrust public endpoint DNS is separate. Unchanged until the Loop v2 review.",
@@ -276,6 +260,13 @@
         "iam.serviceAccounts.setIamPolicy"
       ]
     },
+    "iam_loop_installer": {
+      "group": "iam_management",
+      "description": "Workload Identity grant on the Loop installer account, so that the installer Kubernetes Job runs as that account. The grant condition allows only roles/iam.workloadIdentityUser on that account.",
+      "permissions": [
+        "iam.serviceAccounts.setIamPolicy"
+      ]
+    },
     "service_account_create": {
       "group": "iam_management",
       "description": "Service account creation. GCP checks it on the project, so a condition cannot limit it.",
@@ -285,7 +276,7 @@
     },
     "service_account_use": {
       "group": "iam_management",
-      "description": "actAs to attach service accounts to resources. The Loop installer job runs as the deployer. The grant condition excludes the observer account.",
+      "description": "actAs to attach service accounts to resources. The grant condition excludes the bootstrap accounts.",
       "permissions": [
         "iam.serviceAccounts.actAs"
       ]
@@ -434,6 +425,15 @@
       "description": "Secret creation.",
       "permissions": [
         "secretmanager.secrets.create"
+      ]
+    },
+    "loop_run_cleanup": {
+      "group": "project_wide",
+      "description": "Refresh and delete the Cloud Run installer job of a data plane that ran Loop before the installer moved to a Kubernetes Job. No job creation or execution.",
+      "permissions": [
+        "run.jobs.delete",
+        "run.jobs.get",
+        "run.operations.get"
       ]
     },
     "loop_secrets": {
