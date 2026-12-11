@@ -70,7 +70,6 @@ run "workload_roles_and_grants" {
         google_project_iam_custom_role.diagnostics,
         google_project_iam_custom_role.diagnostics_revoke,
         google_project_iam_custom_role.loop_installer,
-        google_project_iam_custom_role.loop_installer_rbac,
       ],
     ) : length(role.description) <= 256])
     error_message = "Every custom role description must be at most 256 characters."
@@ -266,10 +265,12 @@ run "loop_compatibility_without_interactive_access" {
     condition = (
       toset(google_project_iam_custom_role.loop_installer.permissions) == setunion(
         toset(google_project_iam_custom_role.deployment["kubernetes"].permissions),
-        toset(["container.clusters.connect", "container.clusters.get"])
+        toset([
+          "container.clusters.connect", "container.clusters.get",
+          "container.clusterRoles.bind", "container.clusterRoles.escalate", "container.roles.bind", "container.roles.escalate",
+        ])
       ) &&
       length(setintersection(toset(google_project_iam_custom_role.loop_installer.permissions), toset([
-        "container.clusterRoles.bind", "container.clusterRoles.escalate", "container.roles.bind", "container.roles.escalate",
         "container.pods.exec", "container.pods.attach", "container.serviceAccounts.createToken", "container.clusters.create", "container.clusters.delete"
       ]))) == 0 &&
       google_project_iam_member.loop_installer.member == "serviceAccount:installer@customer-project.iam.gserviceaccount.com" &&
@@ -277,17 +278,7 @@ run "loop_compatibility_without_interactive_access" {
       length(google_project_iam_member.loop_installer.condition) == 0 &&
       output.bootstrap.loop_installer_service_account == "installer@customer-project.iam.gserviceaccount.com"
     )
-    error_message = "The Loop installer account has the deployer Kubernetes permissions and cluster connect, without RBAC escalation, interactive access, or cluster lifecycle."
-  }
-  assert {
-    condition = (
-      toset(google_project_iam_custom_role.loop_installer_rbac.permissions) == toset([
-        "container.clusterRoles.bind", "container.clusterRoles.escalate", "container.roles.bind", "container.roles.escalate"
-      ]) &&
-      google_project_iam_member.loop_installer_rbac.member == "serviceAccount:installer@customer-project.iam.gserviceaccount.com" &&
-      google_project_iam_member.loop_installer_rbac.condition[0].expression == "resource.name.endsWith(\"/clusters/${var.deployment_name}-gke-isolated-workers\")"
-    )
-    error_message = "The Loop installer has RBAC escalate and bind only on the isolated worker cluster."
+    error_message = "The Loop installer account has the deployer Kubernetes permissions, cluster connect, and RBAC escalate and bind on the project, without interactive access, token creation, or cluster lifecycle."
   }
   assert {
     condition = (
