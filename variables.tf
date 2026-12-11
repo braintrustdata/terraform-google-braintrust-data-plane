@@ -714,6 +714,7 @@ variable "brainstore_impersonation_targets" {
 variable "loop_runtime_options" {
   description = "Optional worker image, capacity, Helm and telemetry overrides for the automatic Loop bootstrap."
   type = object({
+    # A dedicated installer account. Never the Terraform deployment account: any pod that runs as the installer Kubernetes service account can act as it.
     installer_service_account_email = optional(string)
     services_version                = optional(string)
     worker_replicas                 = optional(number, 1)
@@ -736,7 +737,7 @@ variable "enable_loop_runtime" {
 variable "deploy_service_account_email" {
   type        = string
   default     = null
-  description = "Existing deployment account for Terraform-owned worker firewall permissions, also reused for Loop unless its installer account is overridden. Omit when bootstrap already grants firewall access. Initial creation requires IAM custom-role administration."
+  description = "Existing deployment account for Terraform-owned worker firewall permissions. Loop never runs its installer as this account. Omit when bootstrap already grants firewall access. Initial creation requires IAM custom-role administration."
 }
 
 variable "isolated_worker_dns_roles" {

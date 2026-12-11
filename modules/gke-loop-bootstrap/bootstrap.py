@@ -38,10 +38,15 @@ class Api:
                     with opener.open(req, timeout=10) as response:
                         value = json.load(response)
                     break
-                except (urllib.error.URLError, OSError):
-                    if time.monotonic() >= deadline:
-                        raise RuntimeError("The installer could not get a token from the GKE metadata server") from None
-                    time.sleep(10)
+                except urllib.error.HTTPError as error:
+                    # An HTTP status usually means a missing Workload Identity binding.
+                    last_error = f"HTTP {error.code}"
+                except (urllib.error.URLError, OSError) as error:
+                    # A socket error means the metadata server is unreachable.
+                    last_error = f"{type(error).__name__}: {getattr(error, 'reason', error)}"
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"The installer could not get a token from the GKE metadata server (last error: {last_error})") from None
+                time.sleep(10)
             self.token = value["access_token"]
             self.expires = time.monotonic() + value["expires_in"] - 60
         return self.token

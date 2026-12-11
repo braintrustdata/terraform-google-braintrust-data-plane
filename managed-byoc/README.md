@@ -195,5 +195,6 @@ After bootstrap, provide Braintrust:
 Automatic Loop installation adds `roles/run.developer` to the deployment roles.
 Reapply this bootstrap before enabling it on an existing deployment; see
 [Loop setup](../ISOLATED_WORKERS.md#enable-loop).
-Set `loop_runtime_options.installer_service_account_email` to the deployment account to reuse it for
-installation without granting Kubernetes administration to a separate installer.
+Do not set `loop_runtime_options.installer_service_account_email` to the deployment account.
+Any principal that can run a pod as the installer Kubernetes service account in a cluster
+of the project can act as the installer account. Use a dedicated installer account.

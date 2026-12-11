@@ -711,6 +711,31 @@ run "loop_flag_provisions_its_dependencies" {
   }
 }
 
+run "loop_installer_never_reuses_the_deployment_account" {
+  command = apply
+  variables {
+    enable_loop_runtime          = true
+    deploy_service_account_email = "deploy@braintrust-test.iam.gserviceaccount.com"
+  }
+  assert {
+    condition     = module.gke_loop_bootstrap[0].installer_service_account != var.deploy_service_account_email
+    error_message = "The installer Job must run as a dedicated account, never as the Terraform deployment account."
+  }
+}
+
+run "loop_installer_uses_the_supplied_installer_account" {
+  command = apply
+  variables {
+    enable_loop_runtime          = true
+    deploy_service_account_email = "deploy@braintrust-test.iam.gserviceaccount.com"
+    loop_runtime_options         = { installer_service_account_email = "installer@braintrust-test.iam.gserviceaccount.com" }
+  }
+  assert {
+    condition     = module.gke_loop_bootstrap[0].installer_service_account == "installer@braintrust-test.iam.gserviceaccount.com"
+    error_message = "A supplied installer account must be used as is."
+  }
+}
+
 run "loop_worker_overrides_are_optional" {
   command = plan
   variables {
