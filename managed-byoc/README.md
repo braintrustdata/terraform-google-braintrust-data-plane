@@ -106,6 +106,11 @@ The customer provider pins version `8.4.0`, which retains quota preferences in G
 The version increases only for a change that breaks registration of the output.
 A commit without the file implements contract 1.
 
+| Contract | Change |
+| --- | --- |
+| 1 | Initial v2 bootstrap. |
+| 2 | Adds the Loop installer account, `data/permissions/loop-installer.json`, and the `loop_installer_service_account` output. Deployment can grant only Workload Identity on the installer account and cannot act as any bootstrap account. |
+
 ## Procedure for the retention handoff
 
 Buckets and module-created keys use `ABANDON`. APIs remain enabled after removal.
