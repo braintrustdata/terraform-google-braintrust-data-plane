@@ -111,6 +111,7 @@ Do not pass a provider for the primary cluster: the Job must run on the worker c
 
 The Job runs in the `braintrust-loop-installer` namespace on the services pool
 (`braintrust.io/workload=sandbox-system`), so the services pool must use amd64 nodes.
+With Loop, the plan rejects an Arm C4A, T2A, or N4A services pool machine type.
 Its Kubernetes service account `loop-installer` uses Workload Identity to run as the
 installer account. The module binds it with `roles/iam.workloadIdentityUser` on that
 account, which needs `iam.serviceAccounts.setIamPolicy` on it. If another tool makes
