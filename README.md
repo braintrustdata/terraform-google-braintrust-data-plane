@@ -27,8 +27,10 @@ or use `loop_runtime_helm_values_yaml` with a
 [direct Helm installation](https://github.com/braintrustdata/helm/tree/main/braintrust/examples/gke-loop-runtime).
 
 Installer accounts are created automatically, including for human logins.
-Use `loop_runtime_options.installer_service_account_email` to reuse a deployment
-account without changing firewall IAM. See [configuration and lifecycle](ISOLATED_WORKERS.md)
+Set `loop_runtime_options.installer_service_account_email` only to a dedicated
+installer account. Any principal that can run a pod as the installer Kubernetes
+service account in a cluster of the project can act as that account, so never use
+the Terraform deployment account. See [configuration and lifecycle](ISOLATED_WORKERS.md)
 for worker overrides, client-secret references and removal steps.
 
 This interface ships in v4.0.0 and requires GKE app v3 for app-module consumers;

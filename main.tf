@@ -256,9 +256,11 @@ module "gke_loop_bootstrap" {
     kubernetes = kubernetes.isolated_workers
   }
 
-  deployment_name              = var.deployment_name
-  runtime_service_account      = module.gke-iam.loop_runtime_service_account
-  deploy_service_account_email = var.loop_runtime_options.installer_service_account_email != null ? var.loop_runtime_options.installer_service_account_email : var.deploy_service_account_email
+  deployment_name         = var.deployment_name
+  runtime_service_account = module.gke-iam.loop_runtime_service_account
+  # The Job runs only as a dedicated installer account. A pod that runs as the installer
+  # Kubernetes service account in any cluster of the project can act as this account.
+  deploy_service_account_email = var.loop_runtime_options.installer_service_account_email
   workers                      = local.isolated_workers_output
   options                      = var.loop_runtime_options
   endpoint                     = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
