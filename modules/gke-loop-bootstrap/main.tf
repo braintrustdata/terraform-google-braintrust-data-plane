@@ -105,6 +105,12 @@ resource "terraform_data" "execution" {
   triggers_replace = local.revision
 }
 
+# A replaced worker cluster has a new DNS endpoint. The namespace and service account must be
+# created again there, because their settings stay the same and Terraform would plan no change.
+resource "terraform_data" "cluster" {
+  triggers_replace = var.endpoint
+}
+
 # The installer runs as a Kubernetes Job on the worker cluster's services pool.
 # Workload Identity gives the Job the installer service account, which installs the chart
 # through the IAM-authenticated DNS endpoint, as the Terraform caller would.
@@ -112,6 +118,9 @@ resource "kubernetes_namespace_v1" "installer" {
   metadata {
     name   = local.installer_namespace
     labels = { "app.kubernetes.io/managed-by" = "terraform" }
+  }
+  lifecycle {
+    replace_triggered_by = [terraform_data.cluster]
   }
 }
 
@@ -122,6 +131,9 @@ resource "kubernetes_service_account_v1" "installer" {
     annotations = { "iam.gke.io/gcp-service-account" = local.installer_service_account }
   }
   automount_service_account_token = false
+  lifecycle {
+    replace_triggered_by = [terraform_data.cluster]
+  }
 }
 
 # The project workload identity pool exists only after a GKE cluster with Workload Identity exists.
