@@ -171,6 +171,7 @@ run "installer_job_runs_on_the_services_pool_as_the_installer" {
       kubernetes_job_v1.install.wait_for_completion &&
       kubernetes_job_v1.install.spec[0].backoff_limit == 0 &&
       kubernetes_job_v1.install.metadata[0].namespace == "braintrust-loop-installer" &&
+      terraform_data.cluster.triggers_replace == var.endpoint &&
       kubernetes_service_account_v1.installer.metadata[0].namespace == "braintrust-loop-installer" &&
       kubernetes_job_v1.install.spec[0].template[0].spec[0].service_account_name == "loop-installer" &&
       kubernetes_job_v1.install.spec[0].template[0].spec[0].node_selector["braintrust.io/workload"] == "sandbox-system" &&
