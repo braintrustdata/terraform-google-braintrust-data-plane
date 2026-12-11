@@ -80,7 +80,7 @@ run "workload_roles_and_grants" {
       toset(keys(google_project_iam_custom_role.deployment)) == toset([
         "read", "services", "kubernetes", "cloudsql_users", "dns",
         "iam_project", "iam_buckets", "iam_keys", "iam_secrets", "iam_service_accounts", "iam_loop_installer", "service_account_create", "service_account_use", "service_accounts", "service_identity",
-        "gke", "network", "psa", "sql", "redis", "kms", "storage", "storage_create", "secrets", "secret_create", "loop_secrets", "loop_storage", "firewall"
+        "gke", "network", "psa", "sql", "redis", "kms", "storage", "storage_create", "secrets", "secret_create", "loop_secrets", "loop_storage", "loop_run_cleanup", "firewall"
       ]) &&
       toset(keys(google_project_iam_member.deployment)) == toset(keys(google_project_iam_custom_role.deployment)) &&
       alltrue([for grant in google_project_iam_member.deployment :
@@ -253,13 +253,14 @@ run "loop_compatibility_without_interactive_access" {
   }
   assert {
     condition = (
-      !anytrue([for role in google_project_iam_custom_role.deployment : anytrue([for permission in role.permissions : startswith(permission, "run.")])]) &&
+      toset(flatten([for role in google_project_iam_custom_role.deployment : [for permission in role.permissions : permission if startswith(permission, "run.")]])) == toset(["run.jobs.delete", "run.jobs.get", "run.operations.get"]) &&
+      length(google_project_iam_member.deployment["loop_run_cleanup"].condition) == 0 &&
       google_project_iam_custom_role.deployment["iam_loop_installer"].permissions == toset(["iam.serviceAccounts.setIamPolicy"]) &&
       strcontains(google_project_iam_member.deployment["iam_loop_installer"].condition[0].expression, "hasOnly([\"roles/iam.workloadIdentityUser\"])") &&
       strcontains(google_project_iam_member.deployment["iam_loop_installer"].condition[0].expression, "resource.name.endsWith(\"/serviceAccounts/333333333333333333333\")") &&
       !strcontains(google_project_iam_member.deployment["iam_loop_installer"].condition[0].expression, "111111111111111111111")
     )
-    error_message = "The installer Job replaces Cloud Run. The deployer can grant only Workload Identity, and only on the Loop installer account."
+    error_message = "The installer Job replaces Cloud Run. The deployer can only refresh and delete a remaining Cloud Run job, and can grant only Workload Identity on the Loop installer account."
   }
   assert {
     condition = (
