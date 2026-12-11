@@ -67,6 +67,15 @@ Use the highest applicable version bump across all changes in the release. Reset
 
 This module provisions infrastructure; the Helm chart manages Braintrust application versions. Apply this policy to Braintrust release changes when they require a corresponding module release.
 
+### Teardown and data retention
+
+The KMS key defaults to `deletion_policy = "ABANDON"`. Do not change the default to `DELETE`.
+The provider `DELETE` path destroys each key version, and the retained buckets and database backups become unreadable.
+The Cloud SQL instance makes a final backup on deletion by default.
+The bucket deletion policy defaults to `null`. Do not change the default to a value. A value replaces a `deletion_policy` that the caller sets in the `google` provider block.
+Terraform reads `deletion_protection`, `deletion_policy`, and `force_destroy` from the state. An apply must write a new value before a destroy uses it.
+Keep the `data_retention` output in step with each resource that holds customer data.
+
 ### GKE Cluster Mode
 
 Treat `gke_cluster_mode` as immutable after the initial deployment.

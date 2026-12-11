@@ -59,6 +59,8 @@ module "kms" {
   custom_labels    = var.custom_labels
   grant_gke_access = var.deploy_gke_cluster || local.isolated_workers != null
   project_number   = data.google_project.current.number
+
+  kms_key_deletion_policy = var.kms_key_deletion_policy
 }
 
 module "database" {
@@ -77,6 +79,7 @@ module "database" {
   postgres_max_connections             = var.postgres_max_connections
   postgres_enable_seqscan              = var.postgres_enable_seqscan
   postgres_backup_start_time           = var.postgres_backup_start_time
+  postgres_final_backup_retention_days = var.postgres_final_backup_retention_days
   postgres_maintenance_window          = var.postgres_maintenance_window
   postgres_deletion_protection         = var.postgres_deletion_protection
 
@@ -108,6 +111,7 @@ module "storage" {
   gcs_storage_class                     = var.gcs_storage_class
   gcs_uniform_bucket_level_access       = var.gcs_uniform_bucket_level_access
   gcs_force_destroy                     = var.gcs_force_destroy
+  gcs_bucket_deletion_policy            = var.gcs_bucket_deletion_policy
   gcs_soft_delete_retention_days        = var.gcs_soft_delete_retention_days
   gcs_brainstore_logging_config         = var.gcs_brainstore_logging_config
   gcs_api_logging_config                = var.gcs_api_logging_config
