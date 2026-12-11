@@ -69,9 +69,8 @@ That endpoint authenticates a Google access token and needs no cluster certifica
 Use `gke-gcloud-auth-plugin`, which renews the token: an apply can create the worker
 cluster and then wait up to 50 minutes for the installer Job, longer than one token lasts.
 A fixed `token` from `google_client_config` can expire during the apply and fail it
-with `401 Unauthorized`. The plugin uses Application Default Credentials, so run
-Terraform with the same identity there. If Terraform impersonates a service account,
-also pass `--impersonate_service_account=<email>` in `args`:
+with `401 Unauthorized`. With `--use_application_default_credentials`, the plugin uses
+Application Default Credentials, so run Terraform with the same identity there:
 
 ```hcl
 provider "kubernetes" {
@@ -92,6 +91,20 @@ module "braintrust-data-plane" {
     kubernetes.isolated_workers = kubernetes.isolated_workers
   }
 }
+```
+
+In that mode the plugin ignores `--impersonate_service_account`. If Terraform
+impersonates a service account, the plugin must use the same account, or Kubernetes
+requests run as the base identity. Either configure Application Default Credentials to
+impersonate it (`gcloud auth application-default login --impersonate-service-account=<email>`),
+or use the plugin's gcloud mode with explicit impersonation:
+
+```hcl
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "gke-gcloud-auth-plugin"
+    env         = { CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT = "<email>" }
+  }
 ```
 
 Do not pass a provider for the primary cluster: the Job must run on the worker cluster.
@@ -206,8 +219,11 @@ impersonation grants. Worker nodes also receive object access to the dedicated
 sandbox filesystem bucket; services nodes receive no checkpoint access, and neither
 node identity receives access to the API or Brainstore buckets. Controller
 permissions require workload identities and Kubernetes RBAC in the Helm release.
-Terraform creates no worker workload identity,
-service-account key, HMAC key, or guest Google credential. Public ECR images require
+The one worker workload identity that Terraform creates is the installer: the
+`braintrust-loop-installer/loop-installer` Kubernetes service account on the worker
+cluster, bound to the installer account through Workload Identity. Terraform creates
+no other worker workload identity, and no service-account key, HMAC key, or guest
+Google credential. Public ECR images require
 no Artifact Registry grants.
 
 Both pools and the isolated cluster use the shared deployment KMS key. The KMS
@@ -225,11 +241,14 @@ See [Google Workload Identity identifiers](https://docs.cloud.google.com/kuberne
 
 Nodes are private. With `enable_loop_runtime`, IP-based control-plane access is
 private and the installer uses the IAM-authenticated DNS endpoint without CI egress IPs.
-It reuses `loop_runtime_options.installer_service_account_email` (or
-`deploy_service_account_email`) or gets project-wide `roles/container.admin` for
-chart installation and RBAC. A reused account also needs RBAC `escalate` and `bind`
-on Roles and ClusterRoles, because Kubernetes ignores other IAM permissions when the
-chart creates its RBAC. GKE IAM cannot restrict Kubernetes permissions to one
+It runs as `loop_runtime_options.installer_service_account_email`, or as a module-created
+account with project-wide `roles/container.admin` for chart installation and RBAC.
+It never runs as `deploy_service_account_email`. Any principal that can create a pod as
+`braintrust-loop-installer/loop-installer` in a cluster of the project can act as the
+installer account, so use a dedicated account, never the Terraform deployment account.
+A supplied account also needs RBAC `escalate` and `bind` on Roles and ClusterRoles,
+because Kubernetes ignores other IAM permissions when the chart creates its RBAC.
+GKE IAM cannot restrict Kubernetes permissions to one
 cluster. The runtime reads only its client bundle; the installer reads bootstrap
 bundles and the optional telemetry license. The Terraform caller creates the
 installer Job, its namespace and its Kubernetes service account on the worker cluster,
@@ -378,6 +397,26 @@ terraform apply -destroy -target='module.braintrust-data-plane.module.gke_loop_b
 
 Then set `enable_loop_runtime = false` and apply infrastructure. Cluster deletion protection
 still applies; retain checkpoint storage and its key for recoverable sandboxes.
+
+## Upgrading to v5.0.0
+
+The Loop installer moves from a Cloud Run job to a Kubernetes Job on the worker
+cluster. On the first v5 apply:
+
+- Every caller passes the `kubernetes.isolated_workers` provider, also with Loop off.
+  Without it, `terraform init` fails with "Missing required provider configuration".
+  See [Kubernetes provider](#kubernetes-provider).
+- With Loop on, the apply deletes the Cloud Run installer job. The Terraform identity
+  needs `run.jobs.delete` once for that deletion.
+- The installer runs again as a Kubernetes Job. It reuses the TLS bundles in Secret
+  Manager and upgrades the `sandbox-service` release in place.
+- The installer no longer runs as `deploy_service_account_email`. Without
+  `loop_runtime_options.installer_service_account_email`, the module creates a dedicated
+  installer account and grants it project-wide `roles/container.admin`, which needs
+  service account and project IAM administration. A supplied installer account needs
+  Kubernetes RBAC `escalate` and `bind` on Roles and ClusterRoles.
+- Standalone `modules/gke-loop-bootstrap` callers drop the removed `region` input and
+  pass a `kubernetes` provider for the worker cluster.
 
 ## Upgrading to v4.0.0
 

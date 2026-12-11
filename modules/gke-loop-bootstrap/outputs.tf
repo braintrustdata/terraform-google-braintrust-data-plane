@@ -50,3 +50,8 @@ output "execution_token" {
   description = "Installer execution suffix, stable until the worker configuration changes."
   value       = local.execution_token
 }
+
+output "installer_service_account" {
+  description = "Google service account that the installer Job runs as through Workload Identity."
+  value       = local.installer_service_account
+}
