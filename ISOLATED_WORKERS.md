@@ -373,6 +373,16 @@ Deletion protection defaults to true. The cluster name is
 hash when needed for the 40-character limit. Changing it replaces the cluster and
 requires redeploying the worker Helm release.
 
+Before any change that replaces the worker cluster, destroy the installer namespace,
+which also removes the installer Job, its service account and its Workload Identity
+binding. During the replacement the `kubernetes.isolated_workers` provider cannot read
+those objects on the old cluster, so Terraform cannot recreate them on the new cluster in
+the same apply. The next apply creates them on the new cluster and reruns the installer:
+
+```sh
+terraform apply -destroy -target='module.braintrust-data-plane.module.gke_loop_bootstrap[0].kubernetes_namespace_v1.installer'
+```
+
 ## Removing Loop
 
 Set `loop_runtime_options.worker_replicas = 0`, apply and wait for sandboxes to drain.
