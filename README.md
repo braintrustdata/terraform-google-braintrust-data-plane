@@ -234,13 +234,20 @@ A `terraform destroy` removes the infrastructure. These settings control what th
 | --- | --- | --- |
 | `postgres_deletion_protection` | `true` | The destroy fails while the value in the Terraform state is `true`. |
 | `postgres_final_backup_retention_days` | `30` | Cloud SQL makes a final backup when it deletes the instance. Cloud SQL keeps the backup for this number of days. `null` disables the final backup. |
-| `kms_key_deletion_policy` | `ABANDON` | Terraform removes the KMS key from the state and leaves the key versions unchanged. `DELETE` destroys each key version. |
-| `gcs_bucket_deletion_policy` | `DELETE` | `ABANDON` removes the Brainstore, API, and access log buckets from the state and leaves them in the project. |
+| `kms_key_deletion_policy` | `ABANDON` | Terraform removes the KMS key from the state and leaves the key versions unchanged. `DELETE` destroys each key version. `PREVENT` makes the destroy fail. |
+| `gcs_bucket_deletion_policy` | `null` | The module sets no policy on the Brainstore, API, and access log buckets. `ABANDON` removes the buckets from the state and leaves them in the project. `DELETE` deletes the buckets. `PREVENT` makes the destroy fail. |
 | `gcs_force_destroy` | `false` | The destroy fails for a bucket that holds objects. `true` deletes the objects. |
 | `gke_deletion_protection` | `true` | The destroy fails while the value in the Terraform state is `true`. |
 
 Terraform reads these values from the state, not from the configuration.
 Before a destroy, apply the configuration with the values that you want.
+
+The `google` provider block accepts a `deletion_policy` argument that applies to each resource without its own policy.
+The two policy inputs relate to that argument differently:
+
+- If `gcs_bucket_deletion_policy` is `null`, the buckets use the provider-level policy. Without a provider-level policy, the provider deletes the buckets.
+- If `gcs_bucket_deletion_policy` has a value, that value replaces the provider-level policy for the buckets.
+- `kms_key_deletion_policy` always replaces the provider-level policy for the KMS key. If your provider block sets `deletion_policy = "PREVENT"` and the key must use it, set `kms_key_deletion_policy = "PREVENT"`.
 
 To keep the customer data and remove the other infrastructure, do these steps:
 

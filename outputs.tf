@@ -111,7 +111,7 @@ output "pg_url" {
 #----------------------------------------------------------------------------------------------
 
 output "data_retention" {
-  description = "Resources that hold customer data or that keep the data readable, and the settings that control their removal. Use this output to record what a teardown keeps."
+  description = "Resources that hold customer data or that keep the data readable, and the settings that control their removal. Use this output to record what a teardown keeps. A null gcs_bucket_deletion_policy means that the module sets no policy on the buckets and the provider-level policy applies."
   value = {
     postgres_instance_name               = module.database.postgres_instance_name
     postgres_final_backup_retention_days = var.postgres_final_backup_retention_days

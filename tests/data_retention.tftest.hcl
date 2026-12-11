@@ -82,12 +82,24 @@ run "reject_unknown_kms_key_deletion_policy" {
   expect_failures = [var.kms_key_deletion_policy]
 }
 
-run "buckets_are_deleted_by_default" {
+run "bucket_policy_is_unset_by_default" {
   command = plan
   module { source = "./modules/storage" }
+  # An unset policy is unknown during the plan. A value from the module is known.
+  # The provider then uses the deletion_policy of the provider block.
+  assert {
+    condition     = var.gcs_bucket_deletion_policy == null
+    error_message = "The default bucket deletion policy must stay null."
+  }
+}
+
+run "bucket_policy_can_be_delete" {
+  command = plan
+  module { source = "./modules/storage" }
+  variables { gcs_bucket_deletion_policy = "DELETE" }
   assert {
     condition     = google_storage_bucket.brainstore.deletion_policy == "DELETE" && google_storage_bucket.api.deletion_policy == "DELETE"
-    error_message = "The default bucket deletion policy must stay DELETE."
+    error_message = "Each data bucket must use the configured deletion policy."
   }
 }
 
