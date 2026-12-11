@@ -227,7 +227,9 @@ Nodes are private. With `enable_loop_runtime`, IP-based control-plane access is
 private and the installer uses the IAM-authenticated DNS endpoint without CI egress IPs.
 It reuses `loop_runtime_options.installer_service_account_email` (or
 `deploy_service_account_email`) or gets project-wide `roles/container.admin` for
-chart installation and RBAC. GKE IAM cannot restrict Kubernetes permissions to one
+chart installation and RBAC. A reused account also needs RBAC `escalate` and `bind`
+on Roles and ClusterRoles, because Kubernetes ignores other IAM permissions when the
+chart creates its RBAC. GKE IAM cannot restrict Kubernetes permissions to one
 cluster. The runtime reads only its client bundle; the installer reads bootstrap
 bundles and the optional telemetry license. The Terraform caller creates the
 installer Job, its namespace and its Kubernetes service account on the worker cluster,

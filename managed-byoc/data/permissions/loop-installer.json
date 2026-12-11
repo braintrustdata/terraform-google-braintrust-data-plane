@@ -1,20 +1,15 @@
 {
   "roles": {
     "loop_installer": {
-      "description": "The Loop installer account. Kubernetes object administration to install Sandbox Service, through the worker cluster DNS endpoint. It has the deployer kubernetes role permissions and these permissions. Granted on the project.",
+      "description": "The Loop installer account. Kubernetes object and RBAC administration to install Sandbox Service through the worker cluster DNS endpoint. It has the deployer kubernetes role permissions and these permissions. Granted on the project.",
       "deployment_roles": [
         "kubernetes"
       ],
       "permissions": [
-        "container.clusters.connect",
-        "container.clusters.get"
-      ]
-    },
-    "loop_installer_rbac": {
-      "description": "RBAC escalate and bind, so that the installer can create the Sandbox Service chart Roles and ClusterRoles. Kubernetes ignores IAM permissions for this check. Granted only on the isolated worker cluster.",
-      "permissions": [
         "container.clusterRoles.bind",
         "container.clusterRoles.escalate",
+        "container.clusters.connect",
+        "container.clusters.get",
         "container.roles.bind",
         "container.roles.escalate"
       ]
