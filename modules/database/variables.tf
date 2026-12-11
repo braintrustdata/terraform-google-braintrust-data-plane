@@ -116,6 +116,17 @@ variable "postgres_backup_start_time" {
   default     = "00:30"
 }
 
+variable "postgres_final_backup_retention_days" {
+  type        = number
+  description = "Number of days to keep the final backup that Cloud SQL makes when the PostgreSQL instance is deleted. Set to null to delete the instance without a final backup."
+  default     = 30
+
+  validation {
+    condition     = var.postgres_final_backup_retention_days == null ? true : var.postgres_final_backup_retention_days >= 1 && var.postgres_final_backup_retention_days <= 365 && floor(var.postgres_final_backup_retention_days) == var.postgres_final_backup_retention_days
+    error_message = "The final backup retention must be null or an integer from 1 through 365 days."
+  }
+}
+
 variable "postgres_ssl_mode" {
   type        = string
   description = "Indicates whether to enforce TLS/SSL connections to the Cloud SQL for PostgreSQL instance."

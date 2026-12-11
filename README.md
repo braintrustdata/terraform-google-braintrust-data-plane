@@ -231,6 +231,50 @@ A change to the database machine type causes downtime.
 | `db-c4a-highmem-*` | Hyperdisk Balanced |
 | `db-perf-optimized-C4-*` | Hyperdisk Balanced |
 
+## Teardown and data retention
+
+A `terraform destroy` removes the infrastructure. These settings control what the destroy keeps.
+
+| Input | Default | Effect on a destroy |
+| --- | --- | --- |
+| `postgres_deletion_protection` | `true` | The destroy fails while the value in the Terraform state is `true`. |
+| `postgres_final_backup_retention_days` | `30` | Cloud SQL makes a final backup when it deletes the instance. Cloud SQL keeps the backup for this number of days. `null` disables the final backup. |
+| `kms_key_deletion_policy` | `ABANDON` | Terraform removes the KMS key from the state and leaves the key versions unchanged. `DELETE` destroys each key version. `PREVENT` makes the destroy fail. |
+| `gcs_bucket_deletion_policy` | `null` | The module sets no policy on the Brainstore, API, and access log buckets. `ABANDON` removes the buckets from the state and leaves them in the project. `DELETE` deletes the buckets. `PREVENT` makes the destroy fail. |
+| `gcs_force_destroy` | `false` | The destroy fails for a bucket that holds objects. `true` deletes the objects. |
+| `gke_deletion_protection` | `true` | The destroy fails while the value in the Terraform state is `true`. |
+
+Terraform reads these values from the state, not from the configuration.
+Before a destroy, apply the configuration with the values that you want.
+
+The `google` provider block accepts a `deletion_policy` argument that applies to each resource without its own policy.
+The two policy inputs relate to that argument differently:
+
+- If `gcs_bucket_deletion_policy` is `null`, the buckets use the provider-level policy. Without a provider-level policy, the provider deletes the buckets.
+- If `gcs_bucket_deletion_policy` has a value, that value replaces the provider-level policy for the buckets.
+- `kms_key_deletion_policy` always replaces the provider-level policy for the KMS key. If your provider block sets `deletion_policy = "PREVENT"` and the key must use it, set `kms_key_deletion_policy = "PREVENT"`.
+
+To keep the customer data and remove the other infrastructure, do these steps:
+
+1. Set `gcs_bucket_deletion_policy = "ABANDON"`.
+2. Keep `kms_key_deletion_policy = "ABANDON"` and a `postgres_final_backup_retention_days` value.
+3. Set the deletion protections to `false`.
+4. Run `terraform apply`.
+5. Run `terraform destroy`.
+
+The final backup and the buckets use the module KMS key.
+Keep the default `ABANDON` policy if you keep a backup or a bucket. Without the key versions, the data is unreadable.
+A destroy removes the grants of the Cloud SQL and Cloud Storage service agents on the key.
+Before you restore a backup or read a retained bucket, grant `roles/cloudkms.cryptoKeyEncrypterDecrypter` on the key to the applicable service agent again.
+
+Google Cloud does not delete KMS key rings. The key ring stays in the project after each destroy.
+
+The output `data_retention` lists the database instance, the KMS key, the buckets, and these settings.
+Record this output before a destroy.
+
+An existing deployment gets the final backup setting and the `ABANDON` policy on its next apply.
+Neither change replaces a resource.
+
 ## Private registries
 
 If you use a private registry, grant the node service account the permissions required to pull images.

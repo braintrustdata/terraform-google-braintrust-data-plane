@@ -12,6 +12,17 @@ variable "custom_labels" {
   default     = {}
 }
 
+variable "kms_key_deletion_policy" {
+  type        = string
+  description = "What Terraform does with the KMS key when the key is destroyed. ABANDON leaves the key and its versions in the project, so that retained buckets and database backups stay readable. DELETE destroys every key version. PREVENT makes the destroy fail."
+  default     = "ABANDON"
+
+  validation {
+    condition     = contains(["ABANDON", "DELETE", "PREVENT"], var.kms_key_deletion_policy)
+    error_message = "The KMS key deletion policy must be ABANDON, DELETE, or PREVENT."
+  }
+}
+
 variable "grant_gke_access" {
   type        = bool
   default     = false

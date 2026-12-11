@@ -107,6 +107,27 @@ output "pg_url" {
 }
 
 #----------------------------------------------------------------------------------------------
+# Data retention
+#----------------------------------------------------------------------------------------------
+
+output "data_retention" {
+  description = "Resources that hold customer data or that keep the data readable, and the settings that control their removal. Use this output to record what a teardown keeps. A null gcs_bucket_deletion_policy means that the module sets no policy on the buckets and the provider-level policy applies."
+  value = {
+    postgres_instance_name               = module.database.postgres_instance_name
+    postgres_final_backup_retention_days = var.postgres_final_backup_retention_days
+    kms_key_id                           = module.kms.kms_key_id
+    kms_key_ring_id                      = module.kms.kms_key_ring_id
+    kms_key_deletion_policy              = var.kms_key_deletion_policy
+    brainstore_bucket_name               = module.storage.brainstore_bucket_name
+    api_bucket_name                      = module.storage.api_bucket_name
+    access_log_bucket_name               = module.storage.access_log_bucket_name
+    sandbox_filesystems_bucket_name      = module.storage.sandbox_filesystems_bucket_name
+    gcs_force_destroy                    = var.gcs_force_destroy
+    gcs_bucket_deletion_policy           = var.gcs_bucket_deletion_policy
+  }
+}
+
+#----------------------------------------------------------------------------------------------
 # GKE
 #----------------------------------------------------------------------------------------------
 
