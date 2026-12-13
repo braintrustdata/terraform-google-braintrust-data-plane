@@ -11,38 +11,6 @@ mock_provider "http" {
   }
 }
 
-override_data {
-  target = data.http.primary_helm_values
-  values = {
-    status_code   = 200
-    response_body = <<-YAML
-      loopRuntime:
-        image:
-          tag: v2.26.0
-        sandbox:
-          clientTlsSecret: ""
-    YAML
-  }
-}
-
-override_data {
-  target = data.http.sandbox_release
-  values = {
-    status_code   = 200
-    response_body = <<-YAML
-      Outputs:
-        SandboxServiceChartUrl:
-          Value: https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sandbox-service-0.1.0.tgz
-        SandboxServiceHelmValues:
-          Value:
-            Fn::Sub:
-              - |
-                {"image":"public.ecr.aws/braintrust/sandbox-service:release-commit","prewarmTemplates":[{"resources":{"vcpu_count":$${LoopRuntimeSandboxVcpuCount}},"image":"public.ecr.aws/braintrust/codex-runtime@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}
-              - {}
-    YAML
-  }
-}
-
 override_resource {
   target = google_secret_manager_secret.tls["client"]
   values = { id = "projects/test-project/secrets/runtime-client-tls" }
@@ -78,10 +46,10 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       !issensitive(output.client_tls_secret) &&
       output.services_version == "v2.26.0" &&
       output.loop_runtime.helm_chart_version == "7.5.0" &&
-      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:release-commit" &&
-      local.config.chart_sha256 == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" &&
+      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:4ebdadcd4d47d5b741ac3e56532c06db21b63e38" &&
+      local.config.chart_sha256 == "a7357c8608ae8cc4fcce96af000393722aaa3d3633da569d6ff49f757d367c51" &&
       yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image == local.config.sandbox_image &&
-      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" &&
+      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:62059ee0f59d7fe267169280027ca5d1d44267c6f0bb9be5b86287f94696e3cd" &&
       length(google_project_iam_member.worker_node_reader) == 0 &&
       !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl) &&
       !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesAuth) &&
@@ -260,100 +228,32 @@ run "explicit_retry_executes_the_same_configuration_again" {
   }
 }
 
-run "selects_artifacts_from_the_requested_primary_chart" {
-  command = apply
+run "uses_worker_bundle_from_the_requested_ecr_chart" {
+  command = plan
   module { source = "./modules/gke-loop-bootstrap" }
-  variables { options = { helm_chart_version = "7.6.0-rc.1" } }
+  variables { options = { helm_chart_version = "7.7.0-rc.1", worker_node_recovery = true } }
   override_data {
-    target = data.http.primary_helm_values
-    values = { status_code = 200, response_body = "loopRuntime:\n  image:\n    tag: v2.27.0-rc.1\n  sandbox:\n    clientTlsSecret: ''\n" }
+    target = data.http.registry_token[0]
+    values = { status_code = 200, response_body = "{\"token\":\"public-token\"}" }
+  }
+  override_data {
+    target = data.http.chart_manifest[0]
+    values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:b553e145c9faf981663d207b36e9d55c1abb3426c9e92fbbcf9dd2dc29a2fec7\"}}" }
+  }
+  override_data {
+    target = data.http.chart_config[0]
+    values = { status_code = 200, response_body = "{\"version\":\"7.7.0-rc.1\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.27.0-rc.1\\\",\\\"worker_chart_url\\\":\\\"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8/sandbox-service-0.1.0.tgz\\\",\\\"worker_chart_sha256\\\":\\\"42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:071b960aaf256bda53370c4757f3010fbebb0f19\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:1398b0f9bcbc4bfa5bdb07c8f34c1e652c968e498e8b18570e6d3604a52ea0ca\\\",\\\"runtime_tag\\\":\\\"v2.27.0-rc.1\\\",\\\"worker_node_recovery\\\":true}\"}}" }
   }
   assert {
     condition = (
-      endswith(data.http.primary_helm_values.url, "/7.6.0-rc.1/braintrust/values.yaml") &&
-      endswith(data.http.sandbox_release[0].url, "/braintrust-v2.27.0-rc.1.yaml") &&
-      output.loop_runtime.helm_chart_version == "7.6.0-rc.1" &&
+      endswith(data.http.chart_manifest[0].url, "/manifests/7.7.0-rc.1") &&
+      local.config.chart_sha256 == "42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8" &&
+      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:071b960aaf256bda53370c4757f3010fbebb0f19" &&
+      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:1398b0f9bcbc4bfa5bdb07c8f34c1e652c968e498e8b18570e6d3604a52ea0ca" &&
+      output.loop_runtime.helm_chart_version == "7.7.0-rc.1" &&
       yamldecode(output.helm_values_yaml).loopRuntime.image.tag == "v2.27.0-rc.1"
     )
-    error_message = "The selected primary chart must determine the worker release and the version used by the app."
-  }
-}
-
-run "explicit_published_services_override_selects_its_own_bundle" {
-  command = apply
-  module { source = "./modules/gke-loop-bootstrap" }
-  variables { options = { services_version = "2.25.0" } }
-  assert {
-    condition     = endswith(data.http.sandbox_release[0].url, "/braintrust-v2.25.0.yaml") && local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:release-commit"
-    error_message = "A published override uses artifacts from that release."
-  }
-}
-
-run "uses_worker_bundle_locked_into_the_primary_chart" {
-  command = plan
-  module { source = "./modules/gke-loop-bootstrap" }
-  override_data {
-    target = data.http.primary_helm_values
-    values = {
-      status_code   = 200
-      response_body = <<-YAML
-        loopRuntime:
-          image:
-            tag: v2.26.0
-          sandboxServiceChart: https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/sandbox-service-0.1.0.tgz
-          sandboxServiceImage: public.ecr.aws/braintrust/sandbox-service:helm-published-commit
-          sandbox:
-            clientTlsSecret: ""
-            image: public.ecr.aws/braintrust/codex-runtime@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
-      YAML
-    }
-  }
-  assert {
-    condition = (
-      length(data.http.sandbox_release) == 0 &&
-      local.config.chart_sha256 == "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" &&
-      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:helm-published-commit" &&
-      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
-    )
-    error_message = "Charts that pin a worker bundle are the source of its chart, checksum, and images."
-  }
-}
-
-run "rejects_a_manifest_missing_worker_artifacts" {
-  command = plan
-  module { source = "./modules/gke-loop-bootstrap" }
-  override_data {
-    target = data.http.sandbox_release
-    values = { status_code = 200, response_body = "Outputs: {}" }
-  }
-  expect_failures = [terraform_data.execution]
-}
-
-run "worker_recovery_rejects_an_old_primary_chart" {
-  command = plan
-  module { source = "./modules/gke-loop-bootstrap" }
-  variables { options = { worker_node_recovery = true } }
-  expect_failures = [terraform_data.execution]
-}
-
-run "worker_recovery_connects_only_the_loop_identity" {
-  command = plan
-  module { source = "./modules/gke-loop-bootstrap" }
-  variables { options = { worker_node_recovery = true } }
-  override_data {
-    target = data.http.primary_helm_values
-    values = {
-      status_code   = 200
-      response_body = <<-YAML
-        loopRuntime:
-          image:
-            tag: v2.26.0
-          sandbox:
-            clientTlsSecret: ""
-            kubernetesApiUrl: ""
-            kubernetesAuth: ""
-      YAML
-    }
+    error_message = "The ECR chart must select the worker artifacts and runtime tag."
   }
   assert {
     condition = (
@@ -365,4 +265,40 @@ run "worker_recovery_connects_only_the_loop_identity" {
     )
     error_message = "Only the Loop identity should receive GKE endpoint access and the worker lookup reference."
   }
+}
+
+run "explicit_legacy_services_override_selects_its_own_bundle" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { services_version = "2.25.0" } }
+  assert {
+    condition     = length(data.http.chart_manifest) == 0 && local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:0b67163ec8aaa7edb8c1ae8552aa08bceb8ab4b0"
+    error_message = "Existing release overrides keep their bundled artifacts without a metadata lookup."
+  }
+}
+
+run "rejects_a_chart_missing_worker_artifacts" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { helm_chart_version = "7.7.0" } }
+  override_data {
+    target = data.http.registry_token[0]
+    values = { status_code = 200, response_body = "{\"token\":\"public-token\"}" }
+  }
+  override_data {
+    target = data.http.chart_manifest[0]
+    values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:8fb289a51eb2796952a71ac2437ad4439686720a9186004865185c6f040d920f\"}}" }
+  }
+  override_data {
+    target = data.http.chart_config[0]
+    values = { status_code = 200, response_body = "{\"version\":\"7.7.0\"}" }
+  }
+  expect_failures = [terraform_data.execution]
+}
+
+run "worker_recovery_rejects_an_old_primary_chart" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { worker_node_recovery = true } }
+  expect_failures = [terraform_data.execution]
 }
