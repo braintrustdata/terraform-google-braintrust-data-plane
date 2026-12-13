@@ -45,9 +45,10 @@ If your platform owns the worker infrastructure, use the
 cluster and obtain the same Helm output.
 
 Set `loop_runtime_options.helm_chart_version` once in the infrastructure root to
-select the primary Helm chart (defaults to `7.5.0`). The installer reads that
-release's Loop Runtime image tag and resolves the matching worker chart, chart
-checksum, worker image, and guest image from the services release. It prewarms
+select the primary Helm chart (defaults to `7.5.0`). Bootstrap reads the Loop
+Runtime tag, worker chart, checksum, worker image, and guest image from the
+chart metadata in Amazon ECR Public. Charts 7.3.0 through 7.6.0 use their
+checked-in compatibility bundles. Bootstrap prewarms
 the default sandbox size unless you supply `prewarmTemplates` in
 `worker_helm_values`.
 
@@ -58,7 +59,9 @@ and pass the same `loop_runtime` output. Apply infrastructure before the app
 when changing the chart version.
 
 The existing `services_version` override remains available for deliberate pins.
-A published override uses its own worker bundle. A custom image tag uses the
+A pinned services release uses its own bundle if it is published in the selected
+chart or recorded in the compatibility lock. To select a newer services release,
+choose its primary chart. A custom image tag uses the
 selected primary chart's released worker package and preserves caller-provided
 guest settings. `worker_replicas` and `worker_helm_values` continue to configure
 the workers. Set `brainstore_license_secret_name` to an empty string to omit
