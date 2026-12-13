@@ -101,11 +101,14 @@ resource "terraform_data" "execution" {
 
   lifecycle {
     precondition {
-      condition = local.chart_sha256 != "" && (
+      condition = local.primary_services_version != null && (
+        (local.custom_images || try(local.artifacts_version == "v${trimprefix(local.bundle.services_version, "v")}", false)) &&
+        can(regex("^[0-9a-f]{64}$", local.chart_sha256)) &&
+        can(regex("^https://braintrust-cf-us-east-1[.]s3[.]amazonaws[.]com/sandbox-service/${local.chart_sha256}/sandbox-service-[A-Za-z0-9._-]+[.]tgz$", local.worker_chart)) &&
         can(regex("^public[.]ecr[.]aws/braintrust/sandbox-service([:@])[^ /]+$", local.worker_image)) &&
         can(regex("^public[.]ecr[.]aws/braintrust/codex-runtime@sha256:[0-9a-f]{64}$", local.sandbox_image))
       )
-      error_message = "The selected services release must publish the Sandbox Service chart and image and an immutable sandbox guest image."
+      error_message = "The primary Helm chart must publish its Sandbox Service bundle in Amazon ECR Public. Select the chart for the intended services release, or use a supported older release override."
     }
   }
 }
