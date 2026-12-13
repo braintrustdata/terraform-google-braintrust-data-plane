@@ -58,6 +58,15 @@ run "disabled_by_default" {
   }
 }
 
+run "ca_key_requires_loop_runtime" {
+  command = plan
+  variables { enable_loop_runtime_ca_key = true }
+  assert {
+    condition     = module.kms.loop_runtime_ca_key_id == null && output.loop_runtime_ca_key_id == null
+    error_message = "The sandbox CA key must not be created while Loop Runtime is disabled."
+  }
+}
+
 run "loop_discovery_sanitizes_deployment_name" {
   command = plan
   # Keep this regression focused on generated worker DNS, independent of primary resource naming.
@@ -117,7 +126,6 @@ run "autopilot_plus_workers" {
 
   command = apply
   variables {
-    enable_loop_runtime_ca_key = true
     gke_isolated_workers = {
       authorized_cidrs   = ["192.0.2.10/32"]
       discovery          = { dns_name = "workers-test.isolated.internal", runtime_source_ranges = ["10.20.0.0/20"] }
@@ -126,14 +134,6 @@ run "autopilot_plus_workers" {
       service_cidr       = "10.65.0.0/22"
       control_plane_cidr = "10.60.1.0/28"
     }
-  }
-  assert {
-    condition = (
-      output.loop_runtime_ca_key_id != null &&
-      output.loop_runtime_ca_key_id == module.kms.loop_runtime_ca_key_id &&
-      output.loop_runtime_ca_key_id != module.kms.kms_key_id
-    )
-    error_message = "Loop Runtime must receive a wrapping key distinct from the deployment infrastructure key."
   }
   assert {
     condition     = output.gke_isolated_workers.kms_key_id == module.kms.kms_key_id
@@ -690,7 +690,18 @@ run "reject_noncanonical_authorized_cidrs" {
 
 run "loop_flag_provisions_its_dependencies" {
   command = apply
-  variables { enable_loop_runtime = true }
+  variables {
+    enable_loop_runtime        = true
+    enable_loop_runtime_ca_key = true
+  }
+  assert {
+    condition = (
+      output.loop_runtime_ca_key_id != null &&
+      output.loop_runtime_ca_key_id == module.kms.loop_runtime_ca_key_id &&
+      output.loop_runtime_ca_key_id != module.kms.kms_key_id
+    )
+    error_message = "Loop Runtime must receive a wrapping key distinct from the deployment infrastructure key."
+  }
   assert {
     condition = (
       output.gke_cluster_mode == "autopilot" &&
