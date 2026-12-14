@@ -107,6 +107,10 @@ run "autopilot_plus_workers" {
     condition     = output.gke_isolated_workers.checkpoint_store == "gs://${module.storage.sandbox_filesystems_bucket_name}/sandbox-filesystems"
     error_message = "Workers must expose the checkpoint URI from the storage module."
   }
+  assert {
+    condition     = output.data_retention.sandbox_filesystems_bucket_name == module.storage.sandbox_filesystems_bucket_name && output.data_retention.sandbox_filesystems_bucket_name != null
+    error_message = "The data_retention output must name the sandbox filesystems bucket."
+  }
   override_resource {
     target = module.gke_isolated_workers_cluster[0].google_service_account.services_nodes[0]
     values = {

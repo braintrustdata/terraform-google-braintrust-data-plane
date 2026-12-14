@@ -106,6 +106,12 @@ resource "google_sql_database_instance" "braintrust" {
       point_in_time_recovery_enabled = true
     }
 
+    # Cloud SQL makes this backup when the instance is deleted. The backup outlives the instance.
+    final_backup_config {
+      enabled        = var.postgres_final_backup_retention_days != null
+      retention_days = var.postgres_final_backup_retention_days
+    }
+
     maintenance_window {
       day          = var.postgres_maintenance_window.day
       hour         = var.postgres_maintenance_window.hour
