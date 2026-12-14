@@ -242,6 +242,10 @@ A `terraform destroy` removes the infrastructure. These settings control what th
 Terraform reads these values from the state, not from the configuration.
 Before a destroy, apply the configuration with the values that you want.
 
+If the isolated workers are configured, the module also creates a sandbox filesystems bucket.
+That bucket has a fixed `ABANDON` policy and stays in the project after each destroy.
+`gcs_bucket_deletion_policy` and `gcs_force_destroy` do not apply to it. Refer to [ISOLATED_WORKERS.md](ISOLATED_WORKERS.md).
+
 The `google` provider block accepts a `deletion_policy` argument that applies to each resource without its own policy.
 The two policy inputs relate to that argument differently:
 
@@ -267,8 +271,17 @@ Google Cloud does not delete KMS key rings. The key ring stays in the project af
 The output `data_retention` lists the database instance, the KMS key, the buckets, and these settings.
 Record this output before a destroy.
 
-An existing deployment gets the final backup setting and the `ABANDON` policy on its next apply.
+### Upgrade an existing deployment
+
+An existing deployment gets the final backup setting and the `ABANDON` policy for the KMS key on its next apply.
 Neither change replaces a resource.
+
+Schedule a maintenance window before you apply this module version to an existing deployment.
+Cloud SQL restarts the PostgreSQL instance when the final backup setting changes from disabled to enabled, or from enabled to disabled.
+The restart interrupts the data plane.
+Refer to [Configure final backups](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/manage-standard-backups#configure-final-backups) in the Cloud SQL documentation.
+
+To delay the restart, set `postgres_final_backup_retention_days = null` until the maintenance window.
 
 ## Private registries
 
