@@ -276,12 +276,13 @@ Record this output before a destroy.
 An existing deployment gets the final backup setting and the `ABANDON` policy for the KMS key on its next apply.
 Neither change replaces a resource.
 
-Schedule a maintenance window before you apply this module version to an existing deployment.
-Cloud SQL restarts the PostgreSQL instance when the final backup setting changes from disabled to enabled, or from enabled to disabled.
-The restart interrupts the data plane.
-Refer to [Configure final backups](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/manage-standard-backups#configure-final-backups) in the Cloud SQL documentation.
+The Cloud SQL documentation states that a change of the final backup setting restarts the instance.
+Refer to [Configure final backups](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/manage-standard-backups#configure-final-backups).
+A test with Terraform did not show a restart. The test used an empty PostgreSQL 17 instance of the `ENTERPRISE_PLUS` edition, with zonal and with regional availability.
+Cloud SQL completed each change in one second, and PostgreSQL did not stop.
 
-To delay the restart, set `postgres_final_backup_retention_days = null` until the maintenance window.
+If an interruption of the database is not acceptable, apply this module version in a maintenance window.
+To delay the change, set `postgres_final_backup_retention_days = null` until the maintenance window.
 
 ## Private registries
 

@@ -275,7 +275,7 @@ variable "postgres_backup_start_time" {
 
 variable "postgres_final_backup_retention_days" {
   type        = number
-  description = "Number of days to keep the final backup that Cloud SQL makes when the PostgreSQL instance is deleted. Set to null to delete the instance without a final backup. Cloud SQL restarts the instance when an apply enables or disables the final backup."
+  description = "Number of days to keep the final backup that Cloud SQL makes when the PostgreSQL instance is deleted. Set to null to delete the instance without a final backup."
   default     = 30
 
   validation {
