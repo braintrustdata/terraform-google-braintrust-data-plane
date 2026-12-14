@@ -269,6 +269,7 @@ Before you restore a backup or read a retained bucket, grant `roles/cloudkms.cry
 Google Cloud does not delete KMS key rings. The key ring stays in the project after each destroy.
 
 The output `data_retention` lists the database instance, the KMS key, the buckets, and these settings.
+It reads the final backup retention and the deletion policies from the resources. `data_bucket_deletion_policies` shows the policy of each data bucket after an apply.
 Record this output before a destroy.
 
 ### Upgrade an existing deployment
