@@ -13,7 +13,6 @@ jobs:
     name: Create Release
     runs-on: ubuntu-latest
     permissions:
-      id-token: write
       contents: write
 
     steps:
@@ -31,10 +30,18 @@ jobs:
           ref: main
 
       - name: Create GitHub Release
-        run: |
-            gh release create ${{ inputs.module_version }} \
-              --draft \
-              --generate-notes \
-              --title "${{ inputs.module_version }}"
         env:
           GH_TOKEN: ${{ steps.bot-token.outputs.token }}
+          # Pass the input through the environment, never by interpolating
+          # expressions into the script, so input text cannot run as shell code.
+          MODULE_VERSION: ${{ inputs.module_version }}
+        run: |
+          if [[ ! $MODULE_VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "Error: module_version '$MODULE_VERSION' must look like v1.2.3 or v1.2.3-rc.1"
+            exit 1
+          fi
+
+          gh release create "$MODULE_VERSION" \
+            --draft \
+            --generate-notes \
+            --title "$MODULE_VERSION"
