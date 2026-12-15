@@ -745,13 +745,16 @@ variable "brainstore_impersonation_targets" {
 variable "loop_runtime_options" {
   description = "Optional worker image, capacity, Helm and telemetry overrides for the automatic Loop bootstrap."
   type = object({
+    # A dedicated installer account. Never the Terraform deployment account: any pod that runs as the installer Kubernetes service account can act as it.
     installer_service_account_email = optional(string)
     services_version                = optional(string)
     worker_replicas                 = optional(number, 1)
     worker_helm_values              = optional(string, "")
     brainstore_license_secret_name  = optional(string, "brainstore-license-key")
     grant_license_access            = optional(bool, true)
-    control_plane_telemetry         = optional(string, "status,metrics,usage")
+    # Bind the installer Job's Kubernetes service account to the installer account. Needs setIamPolicy on that account.
+    grant_installer_workload_identity = optional(bool, true)
+    control_plane_telemetry           = optional(string, "status,metrics,usage")
   })
   default  = {}
   nullable = false
@@ -766,7 +769,7 @@ variable "enable_loop_runtime" {
 variable "deploy_service_account_email" {
   type        = string
   default     = null
-  description = "Existing deployment account. Loop reuses it as the installer unless loop_runtime_options.installer_service_account_email overrides it. If manage_isolated_worker_firewall_role is true (default), the module also creates the worker firewall role and grants it to this account. That needs IAM custom-role administration."
+  description = "Existing deployment account. Loop never runs its installer as this account. If manage_isolated_worker_firewall_role is true (default), the module also creates the worker firewall role and grants it to this account. That needs IAM custom-role administration."
 }
 
 variable "manage_isolated_worker_firewall_role" {
@@ -902,6 +905,11 @@ variable "gke_isolated_workers" {
   validation {
     condition     = !var.enable_loop_runtime && !var.gke_isolated_workers.enabled ? true : can(regex("^c[34]-(standard|highcpu|highmem)-[0-9]+-lssd$", var.gke_isolated_workers.machine_type))
     error_message = "Workers require an Intel C3 or C4 machine type with bundled Local SSD."
+  }
+  validation {
+    # The Loop installer Job runs on the services pool, and its pinned Helm binary is amd64.
+    condition     = !var.enable_loop_runtime || !can(regex("^(c4a|t2a|n4a)-", var.gke_isolated_workers.services_pool.machine_type))
+    error_message = "With Loop, the services pool requires an x86 machine type, because the Loop installer runs there with an amd64 Helm binary. Arm C4A, T2A, and N4A machine types are not supported."
   }
   validation {
     condition = !var.enable_loop_runtime && !var.gke_isolated_workers.enabled ? true : (

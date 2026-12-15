@@ -32,10 +32,16 @@ locals {
   }
   command  = ["python3"]
   revision = substr(sha256(jsonencode({ config = local.config, script = filesha256("${path.module}/bootstrap.py"), image = local.versions.image, command = local.command, service_account = local.installer_service_account })), 0, 20)
+
+  installer_namespace                = "braintrust-loop-installer"
+  installer_kubernetes_account       = "loop-installer"
+  installer_workload_identity_member = "serviceAccount:${data.google_project.current.project_id}.svc.id.goog[${local.installer_namespace}/${local.installer_kubernetes_account}]"
+  # Stable until the worker configuration changes or the execution is replaced for a retry.
+  execution_token = substr(sha256(terraform_data.execution.id), 0, 8)
 }
 
 resource "google_project_service" "bootstrap" {
-  for_each           = toset(["run.googleapis.com", "secretmanager.googleapis.com"])
+  for_each           = toset(["secretmanager.googleapis.com"])
   project            = data.google_project.current.project_id
   service            = each.value
   disable_on_destroy = false
@@ -99,63 +105,100 @@ resource "terraform_data" "execution" {
   triggers_replace = local.revision
 }
 
-resource "google_cloud_run_v2_job" "install" {
-  project             = data.google_project.current.project_id
-  name                = "${local.name}-setup"
-  location            = var.region
-  deletion_protection = false
-  run_execution_token = "r${substr(sha256(terraform_data.execution.id), 0, 20)}"
-  template {
+# The installer runs as a Kubernetes Job on the worker cluster's services pool.
+# Before a change that replaces the worker cluster, destroy the installer namespace with -target.
+# The provider cannot reach the old cluster during the replacement, so Terraform cannot move these
+# objects to the new cluster in the same apply.
+# Workload Identity gives the Job the installer service account, which installs the chart
+# through the IAM-authenticated DNS endpoint, as the Terraform caller would.
+resource "kubernetes_namespace_v1" "installer" {
+  metadata {
+    name   = local.installer_namespace
+    labels = { "app.kubernetes.io/managed-by" = "terraform" }
+  }
+}
+
+resource "kubernetes_service_account_v1" "installer" {
+  metadata {
+    name        = local.installer_kubernetes_account
+    namespace   = kubernetes_namespace_v1.installer.metadata[0].name
+    annotations = { "iam.gke.io/gcp-service-account" = local.installer_service_account }
+  }
+  automount_service_account_token = false
+}
+
+# The project workload identity pool exists only after a GKE cluster with Workload Identity exists.
+# The namespace dependency orders this grant after the worker cluster.
+# The installer account can belong to another project. IAM resolves the project from the email.
+resource "google_service_account_iam_member" "installer_workload_identity" {
+  count              = var.options.grant_installer_workload_identity ? 1 : 0
+  service_account_id = "projects/-/serviceAccounts/${local.installer_service_account}"
+  role               = "roles/iam.workloadIdentityUser"
+  member             = local.installer_workload_identity_member
+  depends_on         = [kubernetes_namespace_v1.installer]
+}
+
+resource "kubernetes_job_v1" "install" {
+  metadata {
+    name      = "${local.name}-setup-${local.execution_token}"
+    namespace = kubernetes_namespace_v1.installer.metadata[0].name
+    labels    = { "app.kubernetes.io/name" = "loop-installer" }
+  }
+  spec {
+    backoff_limit           = 0
+    active_deadline_seconds = 3000
     template {
-      service_account = local.installer_service_account
-      timeout         = "3000s"
-      max_retries     = 0
-      containers {
-        image   = local.versions.image
-        command = local.command
-        args    = ["-c", file("${path.module}/bootstrap.py")]
-        env {
-          name  = "LOOP_BOOTSTRAP_CONFIG"
-          value = jsonencode(local.config)
+      metadata {
+        labels = { "app.kubernetes.io/name" = "loop-installer" }
+      }
+      spec {
+        service_account_name            = kubernetes_service_account_v1.installer.metadata[0].name
+        automount_service_account_token = false
+        restart_policy                  = "Never"
+        # The services pool runs the worker controller and DNS. The Helm binary is amd64.
+        node_selector = {
+          "braintrust.io/workload" = "sandbox-system"
+          "kubernetes.io/arch"     = "amd64"
         }
-        resources {
-          limits = { cpu = "1", memory = "1Gi" }
+        security_context {
+          seccomp_profile { type = "RuntimeDefault" }
+        }
+        container {
+          name    = "install"
+          image   = local.versions.image
+          command = local.command
+          args    = ["-c", file("${path.module}/bootstrap.py")]
+          env {
+            name  = "LOOP_BOOTSTRAP_CONFIG"
+            value = jsonencode(local.config)
+          }
+          resources {
+            requests = { cpu = "250m", memory = "512Mi" }
+            limits   = { cpu = "1", memory = "1Gi" }
+          }
+          security_context {
+            allow_privilege_escalation = false
+            capabilities { drop = ["ALL"] }
+          }
         }
       }
     }
   }
+  wait_for_completion = true
   timeouts {
     create = "60m"
     update = "60m"
+  }
+  lifecycle {
+    replace_triggered_by = [terraform_data.execution]
   }
   depends_on = [
     google_project_service.bootstrap,
     google_project_iam_member.installer_cluster,
     google_project_iam_member.license,
+    google_service_account_iam_member.installer_workload_identity,
     google_secret_manager_secret_iam_member.installer_read,
     google_secret_manager_secret_iam_member.installer_write,
     google_secret_manager_secret_iam_member.runtime,
   ]
-}
-
-# Refresh credentials after long installs, and defer the check during retries.
-data "google_client_config" "installer_check" {
-  depends_on = [google_cloud_run_v2_job.install]
-}
-
-data "http" "ready" {
-  url                = "https://run.googleapis.com/v2/${google_cloud_run_v2_job.install.id}/executions/${google_cloud_run_v2_job.install.name}-${google_cloud_run_v2_job.install.run_execution_token}?fields=conditions(type,state)"
-  request_timeout_ms = 30000
-  request_headers = {
-    Authorization = "Bearer ${data.google_client_config.installer_check.access_token}"
-  }
-  lifecycle {
-    postcondition {
-      condition = self.status_code == 200 && try(
-        anytrue([for condition in jsondecode(self.response_body).conditions : condition.type == "Completed" && condition.state == "CONDITION_SUCCEEDED"]),
-        false
-      )
-      error_message = "Loop worker installation did not succeed. Fix the execution failure, then retry by replacing this bootstrap module's terraform_data.execution resource; see ISOLATED_WORKERS.md."
-    }
-  }
 }

@@ -72,9 +72,8 @@ run "required_api_coverage" {
       "compute.googleapis.com", "container.googleapis.com", "sqladmin.googleapis.com", "redis.googleapis.com", "storage.googleapis.com",
       "cloudkms.googleapis.com", "secretmanager.googleapis.com", "servicenetworking.googleapis.com", "dns.googleapis.com",
       "iam.googleapis.com", "cloudresourcemanager.googleapis.com", "serviceusage.googleapis.com", "iamcredentials.googleapis.com",
-      "sts.googleapis.com", "logging.googleapis.com", "monitoring.googleapis.com", "artifactregistry.googleapis.com",
-      "run.googleapis.com"
-    ] : contains(keys(google_project_service.required), service)])
+      "sts.googleapis.com", "logging.googleapis.com", "monitoring.googleapis.com", "artifactregistry.googleapis.com"
+    ] : contains(keys(google_project_service.required), service)]) && !contains(keys(google_project_service.required), "run.googleapis.com")
     error_message = "The API catalog must cover default resources, native authentication, and optional Loop dependencies."
   }
   assert {

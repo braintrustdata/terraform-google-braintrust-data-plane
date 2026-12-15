@@ -18,14 +18,19 @@ outputs are defined in [`outputs.tf`](outputs.tf).
 ## Loop Runtime infrastructure
 
 Set `enable_loop_runtime = true` to install isolated workers and persistent TLS
-through a Cloud Run job that waits for worker readiness. Pass `loop_runtime` to the
+through a Kubernetes Job on the worker cluster. Terraform waits for the Job and for
+worker readiness. The Job is created with the `kubernetes.isolated_workers` provider,
+which every caller passes to this module (see [Kubernetes provider](ISOLATED_WORKERS.md#kubernetes-provider)).
+Pass `loop_runtime` to the
 [GKE app module](https://github.com/braintrustdata/terraform-google-braintrust-gke-app#managed-loop-runtime),
 or use `loop_runtime_helm_values_yaml` with a
 [direct Helm installation](https://github.com/braintrustdata/helm/tree/main/braintrust/examples/gke-loop-runtime).
 
 Installer accounts are created automatically, including for human logins.
-Use `loop_runtime_options.installer_service_account_email` to reuse a deployment
-account without changing firewall IAM. See [configuration and lifecycle](ISOLATED_WORKERS.md)
+Set `loop_runtime_options.installer_service_account_email` only to a dedicated
+installer account. Any principal that can run a pod as the installer Kubernetes
+service account in a cluster of the project can act as that account, so never use
+the Terraform deployment account. See [configuration and lifecycle](ISOLATED_WORKERS.md)
 for worker overrides, client-secret references and removal steps.
 
 This interface ships in v4.0.0 and requires GKE app v3 for app-module consumers;

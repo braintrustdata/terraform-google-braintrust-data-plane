@@ -36,12 +36,14 @@ With this bootstrap, set these data plane inputs:
 
 | Input | Value | Reason |
 | --- | --- | --- |
-| `deploy_service_account_email` | The deployment account | The Loop installer runs as this account. The module then creates no installer account and no `roles/container.admin` grant. |
+| `deploy_service_account_email` | The deployment account | The deployer identity for the worker firewall settings. |
+| `loop_runtime_options.installer_service_account_email` | `bootstrap.loop_installer_service_account` from the bootstrap output | The Loop installer Kubernetes Job runs as this account through Workload Identity. The module then creates no installer account and no `roles/container.admin` grant. The deployer can grant `workloadIdentityUser` on this account only, so keep `grant_installer_workload_identity` at its default, `true`. |
 | `manage_isolated_worker_firewall_role` | `false` | The deployment account cannot create custom roles. The bootstrap grants the same firewall permissions in its `firewall` role. |
 | `isolated_worker_dns_roles` | `bootstrap.isolated_worker_dns_roles` from the bootstrap output | The bootstrap defines the two DNS roles. Without this input, the module looks for older role names, or uses broader predefined roles. |
 | `loop_runtime_options.grant_license_access` | `false` | The bootstrap grants license read access on the exact `license_secrets`. The deployment account cannot grant `secretAccessor` on the project. |
 
 Include the Brainstore license secret in `license_secrets`.
+The data plane caller also passes the `kubernetes.isolated_workers` provider for the installer Job. See the data plane `ISOLATED_WORKERS.md`.
 
 ## Resources and access
 
@@ -49,6 +51,7 @@ Include the Brainstore license secret in `license_secrets`.
 | --- | --- |
 | Deployment account | Workload administration in three grant groups (see [Permissions](PERMISSIONS.md)), and separate state, evidence, key metadata, and optional license grants. |
 | Observer account | Cloud health and metrics. The Braintrust support group can impersonate it. |
+| Loop installer account | Kubernetes object administration, RBAC escalate and bind on the project, and license reads for the Loop installer Job, which uses it through Workload Identity. Deployment controls who can use it: Deployment creates the Job and can grant Workload Identity on the account, also to itself. During a PAM grant, diagnostics can also reach it. See [Permissions](PERMISSIONS.md). |
 | Diagnostics entitlement | PAM grants the diagnostics role to a Braintrust engineer for a maximum of 4 hours. No service account. |
 | Default Compute Engine account | The bootstrap removes `roles/editor` from it, unless `remove_default_compute_editor = false`. |
 | State bucket | Private, versioned, encrypted storage for later data plane operations. |
@@ -102,6 +105,11 @@ The customer provider pins version `8.4.0`, which retains quota preferences in G
 `data/contract.json` declares the contract version of the bootstrap inputs, outputs, and data files.
 The version increases only for a change that breaks registration of the output.
 A commit without the file implements contract 1.
+
+| Contract | Change |
+| --- | --- |
+| 1 | Initial v2 bootstrap. |
+| 2 | Adds the Loop installer account, `data/permissions/loop-installer.json`, and the `loop_installer_service_account` output. Deployment can grant only Workload Identity on the installer account. It has no IAM `actAs` on any bootstrap account, but it can use the installer account through Workload Identity. |
 
 ## Procedure for the retention handoff
 
