@@ -44,6 +44,35 @@ for GKE, both
 `service-<project-number>@container-engine-robot.iam.gserviceaccount.com` and
 `service-<project-number>@compute-system.iam.gserviceaccount.com`.
 
+### Rollback
+
+> [!WARNING]
+> After applying a version that supports `kms_key_ids` with that input unset or
+> set to `null`, Terraform tracks the module-managed key ring, CryptoKey, and
+> KMS IAM grants under `module.kms[0]`. Downgrading to a version that predates
+> this input can plan to destroy and recreate those resources, putting access
+> to encrypted data at risk.
+
+Before pinning the previous version, pause automated applies, back up the
+deployment's Terraform state, and run `terraform state list` from the caller's
+root configuration in the deployment workspace. If the KMS resources use
+`module.kms[0]`, move the module instance back to `module.kms`. For the
+`braintrust-data-plane` example, run the following command.
+
+```sh
+terraform state mv \
+  'module.braintrust-data-plane.module.kms[0]' \
+  'module.braintrust-data-plane.module.kms'
+```
+
+Use the full module prefix shown by `terraform state list` on both addresses.
+Omit the prefix if this is the root module. Skip the move if the KMS address
+is already unindexed.
+
+Pin the previous version and run `terraform init`. Review `terraform plan`
+and apply only after confirming it preserves the existing key ring, CryptoKey,
+and KMS IAM grants.
+
 ## Loop Runtime infrastructure
 
 Set `enable_loop_runtime = true` to install isolated workers and persistent TLS
