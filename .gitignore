@@ -42,3 +42,7 @@ local_*.yaml
 
 # Ignore Python test bytecode
 __pycache__/
+
+# Ignore local bootstrap outputs and archives, which can contain customer details
+bootstrap-outputs*.txt
+*.zip

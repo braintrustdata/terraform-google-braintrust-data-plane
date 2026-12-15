@@ -76,6 +76,7 @@ resource "google_storage_bucket" "access_logs" {
   storage_class               = var.gcs_storage_class
   uniform_bucket_level_access = true
   force_destroy               = var.gcs_force_destroy
+  deletion_policy             = var.gcs_bucket_deletion_policy
   public_access_prevention    = "enforced"
 
   versioning {
@@ -148,6 +149,7 @@ resource "google_storage_bucket" "brainstore" {
   storage_class               = var.gcs_storage_class
   uniform_bucket_level_access = var.gcs_uniform_bucket_level_access
   force_destroy               = var.gcs_force_destroy
+  deletion_policy             = var.gcs_bucket_deletion_policy
   public_access_prevention    = "enforced"
 
   versioning {
@@ -252,6 +254,7 @@ resource "google_storage_bucket" "api" {
   storage_class               = var.gcs_storage_class
   uniform_bucket_level_access = var.gcs_uniform_bucket_level_access
   force_destroy               = var.gcs_force_destroy
+  deletion_policy             = var.gcs_bucket_deletion_policy
   public_access_prevention    = "enforced"
 
   versioning {

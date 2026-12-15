@@ -2,6 +2,14 @@
 
 This module is used to create the VPC, Databases, Redis, Storage, IAM, and associated resources for the self-hosted Braintrust data plane on Google using Google Kubernetes Engine.
 
+## Managed BYOC v2 bootstrap
+
+The separate [customer bootstrap root](managed-byoc/examples/customer/README.md) prepares a dedicated GCP project for Braintrust-managed BYOC v2.
+Braintrust supplies the customer tfvars file.
+The customer applies that file through the bootstrap root.
+The bootstrap module does not create the data plane.
+The data plane root and its examples do not call the bootstrap module.
+
 ## Module Configuration
 
 Module input variables are defined in [`variables.tf`](variables.tf) and
@@ -10,14 +18,19 @@ outputs are defined in [`outputs.tf`](outputs.tf).
 ## Loop Runtime infrastructure
 
 Set `enable_loop_runtime = true` to install isolated workers and persistent TLS
-through a Cloud Run job that waits for worker readiness. Pass `loop_runtime` to the
+through a Kubernetes Job on the worker cluster. Terraform waits for the Job and for
+worker readiness. The Job is created with the `kubernetes.isolated_workers` provider,
+which every caller passes to this module (see [Kubernetes provider](ISOLATED_WORKERS.md#kubernetes-provider)).
+Pass `loop_runtime` to the
 [GKE app module](https://github.com/braintrustdata/terraform-google-braintrust-gke-app#managed-loop-runtime),
 or use `loop_runtime_helm_values_yaml` with a
 [direct Helm installation](https://github.com/braintrustdata/helm/tree/main/braintrust/examples/gke-loop-runtime).
 
 Installer accounts are created automatically, including for human logins.
-Use `loop_runtime_options.installer_service_account_email` to reuse a deployment
-account without changing firewall IAM. See [configuration and lifecycle](ISOLATED_WORKERS.md)
+Set `loop_runtime_options.installer_service_account_email` only to a dedicated
+installer account. Any principal that can run a pod as the installer Kubernetes
+service account in a cluster of the project can act as that account, so never use
+the Terraform deployment account. See [configuration and lifecycle](ISOLATED_WORKERS.md)
 for worker overrides, client-secret references and removal steps.
 
 This interface ships in v4.0.0 and requires GKE app v3 for app-module consumers;
@@ -217,6 +230,65 @@ A change to the database machine type causes downtime.
 | `db-perf-optimized-N-*` | SSD |
 | `db-c4a-highmem-*` | Hyperdisk Balanced |
 | `db-perf-optimized-C4-*` | Hyperdisk Balanced |
+
+## Teardown and data retention
+
+A `terraform destroy` removes the infrastructure. These settings control what the destroy keeps.
+
+| Input | Default | Effect on a destroy |
+| --- | --- | --- |
+| `postgres_deletion_protection` | `true` | The destroy fails while the value in the Terraform state is `true`. |
+| `postgres_final_backup_retention_days` | `30` | Cloud SQL makes a final backup when it deletes the instance. Cloud SQL keeps the backup for this number of days. `null` disables the final backup. |
+| `kms_key_deletion_policy` | `ABANDON` | Terraform removes the KMS key from the state and leaves the key versions unchanged. `DELETE` destroys each key version. `PREVENT` makes the destroy fail. |
+| `gcs_bucket_deletion_policy` | `null` | The module sets no policy on the Brainstore, API, and access log buckets. `ABANDON` removes the buckets from the state and leaves them in the project. `DELETE` deletes the buckets. `PREVENT` makes the destroy fail. |
+| `gcs_force_destroy` | `false` | The destroy fails for a bucket that holds objects. `true` deletes the objects. |
+| `gke_deletion_protection` | `true` | The destroy fails while the value in the Terraform state is `true`. |
+
+Terraform reads these values from the state, not from the configuration.
+Before a destroy, apply the configuration with the values that you want.
+
+If the isolated workers are configured, the module also creates a sandbox filesystems bucket.
+That bucket has a fixed `ABANDON` policy and stays in the project after each destroy.
+`gcs_bucket_deletion_policy` and `gcs_force_destroy` do not apply to it. Refer to [ISOLATED_WORKERS.md](ISOLATED_WORKERS.md).
+
+The `google` provider block accepts a `deletion_policy` argument that applies to each resource without its own policy.
+The two policy inputs relate to that argument differently:
+
+- If `gcs_bucket_deletion_policy` is `null`, the buckets use the provider-level policy. Without a provider-level policy, the provider deletes the buckets.
+- If `gcs_bucket_deletion_policy` has a value, that value replaces the provider-level policy for the buckets.
+- `kms_key_deletion_policy` always replaces the provider-level policy for the KMS key. If your provider block sets `deletion_policy = "PREVENT"` and the key must use it, set `kms_key_deletion_policy = "PREVENT"`.
+
+To keep the customer data and remove the other infrastructure, do these steps:
+
+1. Set `gcs_bucket_deletion_policy = "ABANDON"`.
+2. Keep `kms_key_deletion_policy = "ABANDON"` and a `postgres_final_backup_retention_days` value.
+3. Set the deletion protections to `false`.
+4. Run `terraform apply`.
+5. Run `terraform destroy`.
+
+The final backup and the buckets use the module KMS key.
+Keep the default `ABANDON` policy if you keep a backup or a bucket. Without the key versions, the data is unreadable.
+A destroy removes the grants of the Cloud SQL and Cloud Storage service agents on the key.
+Before you restore a backup or read a retained bucket, grant `roles/cloudkms.cryptoKeyEncrypterDecrypter` on the key to the applicable service agent again.
+
+Google Cloud does not delete KMS key rings. The key ring stays in the project after each destroy.
+
+The output `data_retention` lists the database instance, the KMS key, the buckets, and these settings.
+It reads the final backup retention and the deletion policies from the resources. `data_bucket_deletion_policies` shows the policy of each data bucket after an apply.
+Record this output before a destroy.
+
+### Upgrade an existing deployment
+
+An existing deployment gets the final backup setting and the `ABANDON` policy for the KMS key on its next apply.
+Neither change replaces a resource.
+
+The Cloud SQL documentation states that a change of the final backup setting restarts the instance.
+Refer to [Configure final backups](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/manage-standard-backups#configure-final-backups).
+A test with Terraform did not show a restart. The test used an empty PostgreSQL 17 instance of the `ENTERPRISE_PLUS` edition, with zonal and with regional availability.
+Cloud SQL completed each change in one second, and PostgreSQL did not stop.
+
+If an interruption of the database is not acceptable, apply this module version in a maintenance window.
+To delay the change, set `postgres_final_backup_retention_days = null` until the maintenance window.
 
 ## Private registries
 

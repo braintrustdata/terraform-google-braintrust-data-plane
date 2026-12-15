@@ -279,6 +279,17 @@ variable "postgres_backup_start_time" {
   default     = "00:30"
 }
 
+variable "postgres_final_backup_retention_days" {
+  type        = number
+  description = "Number of days to keep the final backup that Cloud SQL makes when the PostgreSQL instance is deleted. Set to null to delete the instance without a final backup."
+  default     = 30
+
+  validation {
+    condition     = var.postgres_final_backup_retention_days == null ? true : var.postgres_final_backup_retention_days >= 1 && var.postgres_final_backup_retention_days <= 365 && floor(var.postgres_final_backup_retention_days) == var.postgres_final_backup_retention_days
+    error_message = "The final backup retention must be null or an integer from 1 through 365 days."
+  }
+}
+
 variable "postgres_maintenance_window" {
   type = object({
     day          = number
@@ -312,6 +323,20 @@ variable "postgres_deletion_protection" {
   description = "Whether to protect the Cloud SQL for PostgreSQL instance from deletion."
   type        = bool
   default     = true
+}
+
+#----------------------------------------------------------------------------------------------
+# KMS
+#----------------------------------------------------------------------------------------------
+variable "kms_key_deletion_policy" {
+  type        = string
+  description = "What Terraform does with the KMS key when the key is destroyed. ABANDON leaves the key and its versions in the project, so that retained buckets and database backups stay readable. DELETE destroys every key version. PREVENT makes the destroy fail."
+  default     = "ABANDON"
+
+  validation {
+    condition     = contains(["ABANDON", "DELETE", "PREVENT"], var.kms_key_deletion_policy)
+    error_message = "The KMS key deletion policy must be ABANDON, DELETE, or PREVENT."
+  }
 }
 
 #----------------------------------------------------------------------------------------------
@@ -409,6 +434,18 @@ variable "gcs_force_destroy" {
   description = "Whether to force destroy the GCS buckets."
   type        = bool
   default     = false
+}
+
+variable "gcs_bucket_deletion_policy" {
+  type        = string
+  description = "What Terraform does with the Brainstore, API, and access log buckets when they are destroyed. DELETE deletes each bucket. ABANDON removes each bucket from the Terraform state and leaves the bucket and its objects in the project. PREVENT makes the destroy fail. The default null sets no policy on the buckets, so a deletion_policy in the google provider block applies. Without a provider-level policy, the provider deletes each bucket."
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.gcs_bucket_deletion_policy == null || contains(["ABANDON", "DELETE", "PREVENT"], coalesce(var.gcs_bucket_deletion_policy, "DELETE"))
+    error_message = "The bucket deletion policy must be null, ABANDON, DELETE, or PREVENT."
+  }
 }
 
 variable "gcs_soft_delete_retention_days" {
@@ -714,12 +751,16 @@ variable "brainstore_impersonation_targets" {
 variable "loop_runtime_options" {
   description = "Optional worker image, capacity, Helm and telemetry overrides for the automatic Loop bootstrap."
   type = object({
+    # A dedicated installer account. Never the Terraform deployment account: any pod that runs as the installer Kubernetes service account can act as it.
     installer_service_account_email = optional(string)
     services_version                = optional(string)
     worker_replicas                 = optional(number, 1)
     worker_helm_values              = optional(string, "")
     brainstore_license_secret_name  = optional(string, "brainstore-license-key")
-    control_plane_telemetry         = optional(string, "status,metrics,usage")
+    grant_license_access            = optional(bool, true)
+    # Bind the installer Job's Kubernetes service account to the installer account. Needs setIamPolicy on that account.
+    grant_installer_workload_identity = optional(bool, true)
+    control_plane_telemetry           = optional(string, "status,metrics,usage")
   })
   default  = {}
   nullable = false
@@ -734,7 +775,14 @@ variable "enable_loop_runtime" {
 variable "deploy_service_account_email" {
   type        = string
   default     = null
-  description = "Existing deployment account for Terraform-owned worker firewall permissions, also reused for Loop unless its installer account is overridden. Omit when bootstrap already grants firewall access. Initial creation requires IAM custom-role administration."
+  description = "Existing deployment account. Loop never runs its installer as this account. If manage_isolated_worker_firewall_role is true (default), the module also creates the worker firewall role and grants it to this account. That needs IAM custom-role administration."
+}
+
+variable "manage_isolated_worker_firewall_role" {
+  type        = bool
+  default     = true
+  nullable    = false
+  description = "With deploy_service_account_email, create the worker firewall role and grant it to that account. Set to false if the caller already defines and grants firewall permissions for that account. The deployment account and the Loop installer do not change."
 }
 
 variable "isolated_worker_dns_roles" {
@@ -863,6 +911,11 @@ variable "gke_isolated_workers" {
   validation {
     condition     = !var.enable_loop_runtime && !var.gke_isolated_workers.enabled ? true : can(regex("^c[34]-(standard|highcpu|highmem)-[0-9]+-lssd$", var.gke_isolated_workers.machine_type))
     error_message = "Workers require an Intel C3 or C4 machine type with bundled Local SSD."
+  }
+  validation {
+    # The Loop installer Job runs on the services pool, and its pinned Helm binary is amd64.
+    condition     = !var.enable_loop_runtime || !can(regex("^(c4a|t2a|n4a)-", var.gke_isolated_workers.services_pool.machine_type))
+    error_message = "With Loop, the services pool requires an x86 machine type, because the Loop installer runs there with an amd64 Helm binary. Arm C4A, T2A, and N4A machine types are not supported."
   }
   validation {
     condition = !var.enable_loop_runtime && !var.gke_isolated_workers.enabled ? true : (

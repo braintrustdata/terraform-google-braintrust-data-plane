@@ -18,3 +18,8 @@ output "postgres_password" {
   value     = local.postgres_password
   sensitive = true
 }
+
+output "postgres_final_backup_retention_days" {
+  value       = google_sql_database_instance.braintrust.settings[0].final_backup_config[0].enabled ? google_sql_database_instance.braintrust.settings[0].final_backup_config[0].retention_days : null
+  description = "Retention of the final backup that the instance resource has. Null if the final backup is disabled."
+}

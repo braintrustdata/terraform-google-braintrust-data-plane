@@ -1,23 +1,27 @@
 [tools]
 tflint = "latest"
 pre-commit = "latest"
-terraform = "1.10"
+terraform = "1.15.8"
 uv = "latest"
 
 [tasks]
 lint = ["terraform fmt -recursive", "tflint --recursive"]
 setup = ["pre-commit install", "tflint --init"]
-test = ["terraform test", "python3 -m unittest discover -s managed-byoc/tests", "python3 -m unittest discover -s modules/gke-loop-bootstrap"]
+test = ["terraform test", "terraform -chdir=managed-byoc test", "terraform -chdir=managed-byoc/examples/customer test", "python3 -B -m unittest discover -s managed-byoc/tests -p 'test_*.py' -v", "python3 -m unittest discover -s modules/gke-loop-bootstrap"]
 precommit = ["pre-commit run --all-files"]
 
 [tasks.validate]
-description = "Validate the Terraform module and example code"
+description = "Validate the Terraform modules and examples"
 run = """
 #!/usr/bin/env bash
 set -e
 echo "Validating module"
+# Callers pass kubernetes.isolated_workers. A temporary empty configuration stands in for it.
+trap 'rm -f validate_providers.tf' EXIT
+echo 'provider "kubernetes" { alias = "isolated_workers" }' > validate_providers.tf
 terraform init
 terraform validate
+rm -f validate_providers.tf
 
 for example_dir in examples/braintrust-data-plane examples/braintrust-data-plane-gke-standard; do
   (
@@ -33,5 +37,10 @@ EOF
     terraform init -backend=false
     terraform validate
   )
+done
+
+for bootstrap_dir in managed-byoc managed-byoc/examples/customer; do
+  terraform -chdir="$bootstrap_dir" init -backend=false -input=false
+  terraform -chdir="$bootstrap_dir" validate
 done
 """

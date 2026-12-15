@@ -59,6 +59,8 @@ module "kms" {
   custom_labels    = var.custom_labels
   grant_gke_access = var.deploy_gke_cluster || local.isolated_workers != null
   project_number   = data.google_project.current.number
+
+  kms_key_deletion_policy = var.kms_key_deletion_policy
 }
 
 module "database" {
@@ -78,6 +80,7 @@ module "database" {
   postgres_enable_seqscan              = var.postgres_enable_seqscan
   postgres_max_wal_size                = var.postgres_max_wal_size
   postgres_backup_start_time           = var.postgres_backup_start_time
+  postgres_final_backup_retention_days = var.postgres_final_backup_retention_days
   postgres_maintenance_window          = var.postgres_maintenance_window
   postgres_deletion_protection         = var.postgres_deletion_protection
 
@@ -109,6 +112,7 @@ module "storage" {
   gcs_storage_class                     = var.gcs_storage_class
   gcs_uniform_bucket_level_access       = var.gcs_uniform_bucket_level_access
   gcs_force_destroy                     = var.gcs_force_destroy
+  gcs_bucket_deletion_policy            = var.gcs_bucket_deletion_policy
   gcs_soft_delete_retention_days        = var.gcs_soft_delete_retention_days
   gcs_brainstore_logging_config         = var.gcs_brainstore_logging_config
   gcs_api_logging_config                = var.gcs_api_logging_config
@@ -216,6 +220,7 @@ module "gke_isolated_workers_network" {
 
   existing_dns_roles           = var.isolated_worker_dns_roles
   deploy_service_account_email = var.deploy_service_account_email
+  manage_firewall_role         = var.manage_isolated_worker_firewall_role
 }
 
 module "gke_isolated_workers_cluster" {
@@ -251,10 +256,16 @@ module "gke_loop_bootstrap" {
   source = "./modules/gke-loop-bootstrap"
   count  = var.enable_loop_runtime ? 1 : 0
 
-  deployment_name              = var.deployment_name
-  region                       = data.google_client_config.current.region
-  runtime_service_account      = module.gke-iam.loop_runtime_service_account
-  deploy_service_account_email = var.loop_runtime_options.installer_service_account_email != null ? var.loop_runtime_options.installer_service_account_email : var.deploy_service_account_email
+  # The installer Job runs on the worker cluster. Configure this provider from loop_installer_kubernetes.
+  providers = {
+    kubernetes = kubernetes.isolated_workers
+  }
+
+  deployment_name         = var.deployment_name
+  runtime_service_account = module.gke-iam.loop_runtime_service_account
+  # The Job runs only as a dedicated installer account. A pod that runs as the installer
+  # Kubernetes service account in any cluster of the project can act as this account.
+  deploy_service_account_email = var.loop_runtime_options.installer_service_account_email
   workers                      = local.isolated_workers_output
   options                      = var.loop_runtime_options
   endpoint                     = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"

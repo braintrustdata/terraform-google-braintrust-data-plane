@@ -19,3 +19,8 @@ output "gke_kms_key_id" {
   description = "Key ID after the GKE service-agent grants exist."
   depends_on  = [google_kms_crypto_key_iam_member.gke_cluster_cmek, google_kms_crypto_key_iam_member.gke_compute_cmek]
 }
+
+output "kms_key_deletion_policy" {
+  value       = google_kms_crypto_key.kms.deletion_policy
+  description = "Deletion policy that the KMS key resource has."
+}

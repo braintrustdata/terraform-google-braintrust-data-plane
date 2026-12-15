@@ -1,0 +1,21 @@
+{
+  "description": "Roles that the deployer grants to the external-dns principal of the isolated workers. The deployer cannot create custom roles, so the bootstrap defines them. Pass the role names from the bootstrap output to the data plane input isolated_worker_dns_roles.",
+  "roles": {
+    "dns_list": {
+      "description": "List the Cloud DNS zones of the project. Granted on the project.",
+      "permissions": [
+        "dns.managedZones.list"
+      ]
+    },
+    "dns_records": {
+      "description": "Change the records of the discovery zone. Granted on that zone only.",
+      "permissions": [
+        "dns.changes.create",
+        "dns.resourceRecordSets.create",
+        "dns.resourceRecordSets.delete",
+        "dns.resourceRecordSets.list",
+        "dns.resourceRecordSets.update"
+      ]
+    }
+  }
+}

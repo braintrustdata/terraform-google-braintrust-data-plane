@@ -1,7 +1,14 @@
 variable "deploy_service_account_email" {
   type        = string
   default     = null
-  description = "Existing deployment account for Terraform-owned worker firewall permissions; null leaves permissions to bootstrap."
+  description = "Existing deployment account for Terraform-owned worker firewall permissions. Null, or manage_firewall_role = false, leaves the permissions to the caller."
+}
+
+variable "manage_firewall_role" {
+  type        = bool
+  default     = true
+  nullable    = false
+  description = "Create the worker firewall role and grant it to deploy_service_account_email. Set to false if the caller already defines and grants firewall permissions for that account."
 }
 
 variable "primary_cidrs" {

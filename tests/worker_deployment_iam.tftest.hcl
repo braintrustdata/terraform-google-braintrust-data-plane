@@ -1,3 +1,7 @@
+mock_provider "kubernetes" {}
+mock_provider "kubernetes" {
+  alias = "isolated_workers"
+}
 mock_provider "google" {
   mock_data "google_client_config" {
     defaults = { region = "us-central1", project = "braintrust-test" }
@@ -65,5 +69,22 @@ run "bootstrap_owned_firewall_permissions_use_discovered_dns_roles" {
       google_dns_managed_zone_iam_member.isolated_external_dns[0].role == "projects/braintrust-test/roles/braintrustIsolatedDnsRecords"
     )
     error_message = "Omission must leave firewall IAM to bootstrap and discover the DNS role grants."
+  }
+}
+
+run "external_firewall_role_keeps_the_deployment_identity" {
+  command = plan
+  module { source = "./modules/gke-isolated-workers-network" }
+  variables {
+    deploy_service_account_email = "custom-deploy@braintrust-test.iam.gserviceaccount.com"
+    manage_firewall_role         = false
+  }
+  assert {
+    condition = (
+      length(google_project_iam_custom_role.worker_firewall) == 0 &&
+      length(google_project_iam_member.worker_firewall) == 0 &&
+      google_project_iam_member.isolated_dns_zone_list[0].role == "projects/braintrust-test/roles/braintrustIsolatedDnsList"
+    )
+    error_message = "With manage_firewall_role = false, the module must not create or grant the firewall role."
   }
 }

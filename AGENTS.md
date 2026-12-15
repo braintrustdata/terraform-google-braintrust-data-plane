@@ -35,7 +35,7 @@ Do not copy Terraform state, `.terraform` directories, or customer values into e
 ### Key architecture concepts
 
 - Define resources in their owning submodules (buckets in `storage`, IAM grants in `gke-iam`); root only wires modules.
-- This module creates VPC, GKE, Cloud SQL, Redis, GCS, and IAM resources. With `enable_loop_runtime`, it also owns the isolated Loop worker backend: an installer job deploys Sandbox Service and retains its TLS in Secret Manager. Worker image and capacity settings belong to that bootstrap so Terraform and direct Helm consumers use the same installation. The primary Braintrust application release and its configuration remain in the separate app module or Helm deployment.
+- This module creates VPC, GKE, Cloud SQL, Redis, GCS, and IAM resources. With `enable_loop_runtime`, it also owns the isolated Loop worker backend: an installer Kubernetes Job on the worker cluster's services pool deploys Sandbox Service and retains its TLS in Secret Manager. The Job runs as the installer account through Workload Identity, and callers pass the `kubernetes.isolated_workers` provider for it. Worker image and capacity settings belong to that bootstrap so Terraform and direct Helm consumers use the same installation. The primary Braintrust application release and its configuration remain in the separate app module or Helm deployment.
 - **`deployment_name`** prefixes all resource names and must be unique per deployment in the same GCP project.
 - **Workload Identity** is used to grant GKE pods access to GCP resources. The `gke-iam` module creates GCP service accounts and binds them to Kubernetes service accounts via `roles/iam.workloadIdentityUser`.
 
@@ -66,6 +66,17 @@ Removing a top-level Terraform module input variable is a breaking change and re
 Use the highest applicable version bump across all changes in the release. Reset the minor and patch versions to zero when incrementing the major version, and reset the patch version to zero when incrementing the minor version.
 
 This module provisions infrastructure; the Helm chart manages Braintrust application versions. Apply this policy to Braintrust release changes when they require a corresponding module release.
+
+### Teardown and data retention
+
+The KMS key defaults to `deletion_policy = "ABANDON"`. Do not change the default to `DELETE`.
+The provider `DELETE` path destroys each key version, and the retained buckets and database backups become unreadable.
+The Cloud SQL instance makes a final backup on deletion by default.
+The Cloud SQL documentation states that a change of the final backup setting restarts the instance. A test with Terraform on an `ENTERPRISE_PLUS` instance showed no restart. Keep the README statement of both facts.
+The sandbox filesystems bucket has a fixed `ABANDON` policy. The bucket inputs do not apply to it.
+The bucket deletion policy defaults to `null`. Do not change the default to a value. A value replaces a `deletion_policy` that the caller sets in the `google` provider block.
+Terraform reads `deletion_protection`, `deletion_policy`, and `force_destroy` from the state. An apply must write a new value before a destroy uses it.
+Keep the `data_retention` output in step with each resource that holds customer data.
 
 ### GKE Cluster Mode
 
@@ -146,3 +157,13 @@ mise run test       # Run Terraform tests
 ```
 
 Pre-commit hooks run automatically on commit. Run `mise run lint` to check before committing.
+
+## Managed BYOC v2 bootstrap
+
+`managed-byoc` contains the independent customer bootstrap module.
+`managed-byoc/examples/customer` contains its customer root and accepts the Braintrust tfvars file.
+The tfvars file includes the exact bootstrap-specific bridge service account.
+The data plane root and its examples must not call this module.
+The bootstrap module creates access resources, APIs, and storage for later Braintrust operations.
+It creates no data plane infrastructure.
+The v1 bootstrap scripts are removed. Earlier commits keep them.
