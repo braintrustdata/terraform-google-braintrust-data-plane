@@ -1,6 +1,11 @@
 # These runs plan the root module. They prove that the root inputs reach the resources and the data_retention output.
 # The output reads the final backup and the deletion policies from the resources, not from the variables.
 
+mock_provider "kubernetes" {}
+mock_provider "kubernetes" {
+  alias = "isolated_workers"
+}
+
 mock_provider "google" {
   # The apply run needs resource IDs that pass the provider validation.
   mock_resource "google_service_account" {
