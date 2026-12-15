@@ -58,6 +58,8 @@ The optional guardrails modules stop the use of these grants.
 
 If `enable_name_conditions` is true, each data plane grant matches only resource names that start with `<deployment_name>-`.
 The isolated worker and Loop resources use a short prefix: the first 14 characters of `deployment_name`, a hyphen, and 6 characters of its SHA-256 hash.
+The network, firewall, secret, and regional address terms include the short prefix. The Loop egress address uses it.
+The bucket terms also match the first 34 characters of `deployment_name` and a hyphen. The sandbox filesystems bucket uses that prefix.
 The bucket, key, and secret IAM management grants use the same name terms.
 
 If `enable_name_conditions` is false, the data plane grants have no name terms.

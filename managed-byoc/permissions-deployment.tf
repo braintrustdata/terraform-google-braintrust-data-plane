@@ -55,8 +55,13 @@ locals {
   name_prefix             = "${local.condition_name}-"
   short_prefix            = "${substr(replace(local.condition_name, "_", "-"), 0, 14)}-${substr(sha256(local.condition_name), 0, 6)}-"
   isolated_cluster_prefix = length(local.condition_name) <= 19 ? replace(local.condition_name, "_", "-") : "${substr(replace(local.condition_name, "_", "-"), 0, 12)}-${substr(sha256(local.condition_name), 0, 6)}"
+  # The storage module truncates the name of the sandbox filesystems bucket to 34 characters.
+  sandbox_bucket_prefix = "${substr(local.condition_name, 0, 34)}-"
   name_terms = {
-    buckets = ["projects/_/buckets/${local.name_prefix}"]
+    buckets = [
+      "projects/_/buckets/${local.name_prefix}",
+      "projects/_/buckets/${local.sandbox_bucket_prefix}",
+    ]
     secrets = [
       "projects/${var.project_number}/secrets/${local.name_prefix}",
       "projects/${var.project_number}/secrets/${local.short_prefix}",
@@ -73,9 +78,11 @@ locals {
       "projects/${var.project_id}/regions/${var.region}/subnetworks/${prefix}",
       "projects/${var.project_id}/regions/${var.region}/routers/${prefix}",
     ]])
+    # The Loop egress address of the isolated workers uses the short prefix.
     addresses = [
       "projects/${var.project_id}/global/addresses/${local.name_prefix}",
       "projects/${var.project_id}/regions/${var.region}/addresses/${local.name_prefix}",
+      "projects/${var.project_id}/regions/${var.region}/addresses/${local.short_prefix}",
       "projects/${var.project_id}/regions/${var.region}/forwardingRules/${local.name_prefix}",
     ]
     firewalls = [

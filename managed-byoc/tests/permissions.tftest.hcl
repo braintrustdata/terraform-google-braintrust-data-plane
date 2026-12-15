@@ -415,3 +415,28 @@ run "worker_dns_roles_for_the_data_plane" {
     error_message = "The deployer must list custom roles, so the data plane can find DNS roles when isolated_worker_dns_roles is not set."
   }
 }
+
+# The isolated workers and the storage module shorten some names of a long deployment_name.
+# The Loop egress address uses the 14-character prefix with a hash. The sandbox filesystems bucket uses the first 34 characters.
+run "long_deployment_name_matches_shortened_names" {
+  command = plan
+  variables {
+    deployment_name = "customer-europe-west-production-data-plane"
+  }
+  assert {
+    condition = (
+      strcontains(google_project_iam_member.deployment["network"].condition[0].expression, "/addresses/customer-europ-${substr(sha256("customer-europe-west-production-data-plane"), 0, 6)}-") &&
+      strcontains(google_project_iam_member.deployment["storage"].condition[0].expression, "projects/_/buckets/customer-europe-west-production-da-") &&
+      strcontains(google_project_iam_member.deployment["storage_create"].condition[0].expression, "projects/_/buckets/customer-europe-west-production-da-") &&
+      strcontains(google_project_iam_member.deployment["loop_storage"].condition[0].expression, "projects/_/buckets/customer-europe-west-production-da-")
+    )
+    error_message = "The name conditions must match the Loop egress address and the sandbox filesystems bucket of a long deployment_name."
+  }
+  assert {
+    condition = alltrue([
+      for key, member in google_project_iam_member.deployment :
+      length(regexall("&&|\\|\\|", try(member.condition[0].expression, ""))) <= 12
+    ])
+    error_message = "Each deployer condition must stay within the IAM limit of 12 logical operators."
+  }
+}
