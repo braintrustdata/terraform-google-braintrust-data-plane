@@ -106,6 +106,12 @@ variable "gcs_kms_cmek_id" {
   default     = null
 }
 
+variable "manage_gcs_kms_cmek_iam" {
+  type        = bool
+  description = "Whether this module manages the Cloud Storage service identity's access to gcs_kms_cmek_id. Set false when the caller owns IAM for an externally managed key."
+  default     = true
+}
+
 variable "gcs_soft_delete_retention_days" {
   type        = number
   description = "Number of days to retain soft-deleted objects in Braintrust GCS buckets. During this period, deleted objects can be recovered. Set to 0 to disable soft delete policy. This value must be be 0 or between 7 and 90 days."

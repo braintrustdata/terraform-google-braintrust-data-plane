@@ -38,6 +38,7 @@ locals {
 }
 
 resource "google_kms_crypto_key_iam_member" "redis_sa_cmek" {
+  count         = var.manage_redis_kms_cmek_iam ? 1 : 0
   crypto_key_id = var.redis_kms_cmek_id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
   member        = "serviceAccount:${local.redis_service_account_email}"

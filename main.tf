@@ -1,4 +1,18 @@
 locals {
+  using_external_kms_keys = var.kms_key_ids != null
+
+  external_kms_key_ids = coalesce(var.kms_key_ids, {
+    cloud_sql = null
+    redis     = null
+    gcs       = null
+    gke       = null
+  })
+
+  cloud_sql_kms_key_id = local.using_external_kms_keys ? local.external_kms_key_ids.cloud_sql : module.kms[0].kms_key_id
+  redis_kms_key_id     = local.using_external_kms_keys ? local.external_kms_key_ids.redis : module.kms[0].kms_key_id
+  gcs_kms_key_id       = local.using_external_kms_keys ? local.external_kms_key_ids.gcs : module.kms[0].kms_key_id
+  gke_kms_key_id       = local.using_external_kms_keys ? local.external_kms_key_ids.gke : module.kms[0].gke_kms_key_id
+
   isolated_workers = var.enable_loop_runtime ? merge(var.gke_isolated_workers, {
     network_cidr = coalesce(var.gke_isolated_workers.network_cidr, "10.82.0.0/16")
     discovery = var.gke_isolated_workers.discovery != null ? var.gke_isolated_workers.discovery : {
@@ -54,10 +68,11 @@ module "vpc" {
 
 module "kms" {
   source = "./modules/kms"
+  count  = local.using_external_kms_keys ? 0 : 1
 
   deployment_name  = var.deployment_name
   custom_labels    = var.custom_labels
-  grant_gke_access = var.deploy_gke_cluster || local.isolated_workers != null
+  grant_gke_access = (var.deploy_gke_cluster || local.isolated_workers != null) && !local.using_external_kms_keys
   project_number   = data.google_project.current.number
 }
 
@@ -67,7 +82,8 @@ module "database" {
   deployment_name                      = var.deployment_name
   custom_labels                        = var.custom_labels
   postgres_network                     = var.create_vpc ? module.vpc[0].network_self_link : var.existing_network_self_link
-  postgres_kms_cmek_id                 = module.kms.kms_key_id
+  postgres_kms_cmek_id                 = local.cloud_sql_kms_key_id
+  manage_postgres_kms_cmek_iam         = !local.using_external_kms_keys
   postgres_version                     = var.postgres_version
   postgres_availability_type           = var.postgres_availability_type
   postgres_machine_type                = var.postgres_machine_type
@@ -87,12 +103,13 @@ module "database" {
 module "redis" {
   source = "./modules/redis"
 
-  deployment_name      = var.deployment_name
-  custom_labels        = var.custom_labels
-  redis_network        = var.create_vpc ? module.vpc[0].network_self_link : var.existing_network_self_link
-  redis_kms_cmek_id    = module.kms.kms_key_id
-  redis_version        = var.redis_version
-  redis_memory_size_gb = var.redis_memory_size_gb
+  deployment_name           = var.deployment_name
+  custom_labels             = var.custom_labels
+  redis_network             = var.create_vpc ? module.vpc[0].network_self_link : var.existing_network_self_link
+  redis_kms_cmek_id         = local.redis_kms_key_id
+  manage_redis_kms_cmek_iam = !local.using_external_kms_keys
+  redis_version             = var.redis_version
+  redis_memory_size_gb      = var.redis_memory_size_gb
 
   depends_on = [module.vpc]
 }
@@ -102,7 +119,8 @@ module "storage" {
 
   deployment_name                       = var.deployment_name
   custom_labels                         = var.custom_labels
-  gcs_kms_cmek_id                       = module.kms.kms_key_id
+  gcs_kms_cmek_id                       = local.gcs_kms_key_id
+  manage_gcs_kms_cmek_iam               = !local.using_external_kms_keys
   gcs_additional_allowed_origins        = var.gcs_additional_allowed_origins
   gcs_bucket_retention_days             = var.gcs_bucket_retention_days
   gcs_versioning_enabled                = var.gcs_versioning_enabled
@@ -140,7 +158,7 @@ module "gke-cluster" {
   gke_release_channel                = var.gke_release_channel
   gke_enable_private_endpoint        = var.gke_enable_private_endpoint
   gke_deletion_protection            = var.gke_deletion_protection
-  gke_kms_cmek_id                    = module.kms.gke_kms_key_id
+  gke_kms_cmek_id                    = local.gke_kms_key_id
   gke_maintenance_window             = var.gke_maintenance_window
 }
 
@@ -155,7 +173,7 @@ module "gke-standard-node-pool" {
   location                    = module.gke-cluster[0].gke_cluster_location
   cluster_id                  = module.gke-cluster[0].gke_cluster_id
   service_account_email       = module.gke-cluster[0].gke_node_service_account_email
-  boot_disk_kms_key           = module.kms.kms_key_id
+  boot_disk_kms_key           = local.gke_kms_key_id
   machine_type                = each.value.machine_type
   image_type                  = each.value.image_type
   disk_type                   = each.value.disk_type
@@ -243,7 +261,7 @@ module "gke_isolated_workers_cluster" {
   gke_node_service_account_id          = local.isolated_workers_account_id
   gke_services_node_service_account_id = local.isolated_services_account_id
   gke_node_network_tags                = [module.gke_isolated_workers_network[0].network_tag]
-  gke_kms_cmek_id                      = module.kms.gke_kms_key_id
+  gke_kms_cmek_id                      = local.gke_kms_key_id
   gke_maintenance_window               = { day = 1, start_time = local.isolated_workers.maintenance_start_time }
 }
 
@@ -272,7 +290,7 @@ module "gke_isolated_services_pool" {
   location               = module.gke_isolated_workers_cluster[0].gke_cluster_location
   cluster_id             = module.gke_isolated_workers_cluster[0].gke_cluster_id
   service_account_email  = module.gke_isolated_workers_cluster[0].gke_services_node_service_account_email
-  boot_disk_kms_key      = module.kms.kms_key_id
+  boot_disk_kms_key      = local.gke_kms_key_id
   machine_type           = local.isolated_workers.services_pool.machine_type
   image_type             = "COS_CONTAINERD"
   disk_type              = local.isolated_workers.services_pool.disk_type
@@ -297,7 +315,7 @@ module "gke_isolated_workers_pool" {
   location                     = module.gke_isolated_workers_cluster[0].gke_cluster_location
   cluster_id                   = module.gke_isolated_workers_cluster[0].gke_cluster_id
   service_account_email        = module.gke_isolated_workers_cluster[0].gke_node_service_account_email
-  boot_disk_kms_key            = module.kms.kms_key_id
+  boot_disk_kms_key            = local.gke_kms_key_id
   machine_type                 = local.isolated_workers.machine_type
   image_type                   = "UBUNTU_CONTAINERD"
   disk_type                    = "hyperdisk-balanced"
