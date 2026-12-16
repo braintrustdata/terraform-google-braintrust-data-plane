@@ -299,7 +299,6 @@ saved files need to last.
 
 The rule applies to objects already in the bucket. The first apply, or lowering
 the value, deletes checkpoint objects already older than the retention period.
-GCS can take up to 24 hours to delete objects after they qualify.
 
 Workers use host networking, so Google credentials come from their worker-node
 service account rather than ordinary Kubernetes Workload Identity annotations.
