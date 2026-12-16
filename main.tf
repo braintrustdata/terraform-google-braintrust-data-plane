@@ -161,6 +161,7 @@ module "gke-cluster" {
   gke_cluster_is_private             = var.gke_cluster_is_private
   gke_release_channel                = var.gke_release_channel
   gke_enable_private_endpoint        = var.gke_enable_private_endpoint
+  gke_dns_endpoint_enabled           = var.gke_dns_endpoint_enabled
   gke_deletion_protection            = var.gke_deletion_protection
   gke_kms_cmek_id                    = local.gke_kms_key_id
   gke_maintenance_window             = var.gke_maintenance_window
