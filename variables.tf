@@ -750,6 +750,17 @@ variable "enable_loop_runtime" {
   default     = false
 }
 
+variable "sandbox_checkpoint_retention_days" {
+  type        = number
+  description = "Days before Sandbox Service checkpoint objects expire. Shared base-image chunks are retained; expired checkpoints start a fresh sandbox."
+  default     = 14
+
+  validation {
+    condition     = var.sandbox_checkpoint_retention_days >= 1 && floor(var.sandbox_checkpoint_retention_days) == var.sandbox_checkpoint_retention_days
+    error_message = "`sandbox_checkpoint_retention_days` must be a positive integer."
+  }
+}
+
 variable "deploy_service_account_email" {
   type        = string
   default     = null
