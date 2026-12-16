@@ -12,6 +12,7 @@ mock_provider "google" {
     defaults = { project_id = "braintrust-test", number = "123456789012" }
   }
 }
+mock_provider "google-beta" {}
 mock_provider "random" {}
 
 variables { deployment_name = "braintrust" }
@@ -94,13 +95,59 @@ run "checkpoint_retention_is_configurable" {
   }
 }
 
-run "checkpoint_retention_rejects_invalid_days" {
+run "checkpoint_retention_rejects_zero_days" {
   command = plan
   module { source = "./modules/storage" }
   variables {
     gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
     sandbox_filesystems_enabled       = true
     sandbox_checkpoint_retention_days = 0
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
+}
+
+run "checkpoint_retention_rejects_negative_days" {
+  command = plan
+  module { source = "./modules/storage" }
+  variables {
+    gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+    sandbox_filesystems_enabled       = true
+    sandbox_checkpoint_retention_days = -1
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
+}
+
+run "checkpoint_retention_rejects_fractional_days" {
+  command = plan
+  module { source = "./modules/storage" }
+  variables {
+    gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+    sandbox_filesystems_enabled       = true
+    sandbox_checkpoint_retention_days = 1.5
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
+}
+
+run "root_checkpoint_retention_rejects_zero_days" {
+  command = plan
+  variables {
+    sandbox_checkpoint_retention_days = 0
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
+}
+
+run "root_checkpoint_retention_rejects_negative_days" {
+  command = plan
+  variables {
+    sandbox_checkpoint_retention_days = -1
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
+}
+
+run "root_checkpoint_retention_rejects_fractional_days" {
+  command = plan
+  variables {
+    sandbox_checkpoint_retention_days = 1.5
   }
   expect_failures = [var.sandbox_checkpoint_retention_days]
 }
