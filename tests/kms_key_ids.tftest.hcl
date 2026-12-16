@@ -1,3 +1,8 @@
+mock_provider "kubernetes" {}
+mock_provider "kubernetes" {
+  alias = "isolated_workers"
+}
+
 mock_provider "google" {
   override_data {
     target = data.google_client_config.current
@@ -51,6 +56,16 @@ run "external_keys_are_wired_by_service_type" {
       local.gke_kms_key_id == var.kms_key_ids.gke
     )
     error_message = "Each external CryptoKey must reach only its matching service type, without creating a managed key."
+  }
+
+  assert {
+    condition = (
+      output.data_retention.kms_key_id == null &&
+      output.data_retention.kms_key_ring_id == null &&
+      output.data_retention.kms_key_deletion_policy == null &&
+      output.data_retention.external_kms_key_ids == var.kms_key_ids
+    )
+    error_message = "The data retention output must name the external CryptoKeys and no managed key."
   }
 }
 

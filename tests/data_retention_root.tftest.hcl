@@ -124,7 +124,7 @@ run "output_names_each_resource" {
     error_message = "The output must name the database instance."
   }
   assert {
-    condition     = output.data_retention.kms_key_id == module.kms.kms_key_id && output.data_retention.kms_key_ring_id == module.kms.kms_key_ring_id && output.data_retention.kms_key_id != output.data_retention.kms_key_ring_id
+    condition     = output.data_retention.kms_key_id == module.kms[0].kms_key_id && output.data_retention.kms_key_ring_id == module.kms[0].kms_key_ring_id && output.data_retention.external_kms_key_ids == null && output.data_retention.kms_key_id != output.data_retention.kms_key_ring_id
     error_message = "The output must name the KMS key and the key ring."
   }
   assert {
