@@ -287,9 +287,19 @@ checkpoints. `gke_isolated_workers.checkpoint_store` exposes its `gs://.../sandb
 URI. Apply infrastructure before enabling filesystem retention in a compatible
 Sandbox Service Helm release. The existing local SSD/XFS disks remain the working
 storage; recovery restores the last completed filesystem checkpoint, not running
-processes or subsequent writes. `sandbox_checkpoint_retention_days` defaults to 14
-and expires checkpoint objects without expiring shared base-image chunks. Expired
-checkpoints start fresh sandboxes.
+processes or subsequent writes.
+
+`sandbox_checkpoint_retention_days` (default 14) deletes checkpoint objects that
+many days after they were uploaded. Shared base-image chunks are kept.
+Checkpoints are incremental: a recent checkpoint can still use chunks uploaded by
+earlier checkpoints, and those chunks keep their original upload time. When a
+required chunk expires, Loop starts a fresh sandbox in the same conversation, and
+files saved only in the old sandbox are lost. Set a retention period longer than
+saved files need to last.
+
+The rule applies to objects already in the bucket. The first apply, or lowering
+the value, deletes checkpoint objects already older than the retention period.
+GCS can take up to 24 hours to delete objects after they qualify.
 
 Workers use host networking, so Google credentials come from their worker-node
 service account rather than ordinary Kubernetes Workload Identity annotations.
