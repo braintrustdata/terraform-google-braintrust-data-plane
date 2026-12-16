@@ -287,7 +287,9 @@ checkpoints. `gke_isolated_workers.checkpoint_store` exposes its `gs://.../sandb
 URI. Apply infrastructure before enabling filesystem retention in a compatible
 Sandbox Service Helm release. The existing local SSD/XFS disks remain the working
 storage; recovery restores the last completed filesystem checkpoint, not running
-processes or subsequent writes.
+processes or subsequent writes. `sandbox_checkpoint_retention_days` defaults to 14
+and expires checkpoint objects without expiring shared base-image chunks. Expired
+checkpoints start fresh sandboxes.
 
 Workers use host networking, so Google credentials come from their worker-node
 service account rather than ordinary Kubernetes Workload Identity annotations.

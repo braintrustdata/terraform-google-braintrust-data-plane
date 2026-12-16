@@ -54,6 +54,25 @@ resource "google_storage_bucket" "sandbox_filesystems" {
     retention_duration_seconds = 0
   }
 
+  lifecycle_rule {
+    condition {
+      age            = var.sandbox_checkpoint_retention_days
+      matches_prefix = ["sandbox-filesystems/sandbox-checkpoints-v1/"]
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  lifecycle_rule {
+    condition {
+      age = 1
+    }
+    action {
+      type = "AbortIncompleteMultipartUpload"
+    }
+  }
+
   dynamic "encryption" {
     for_each = var.gcs_kms_cmek_id != null ? ["encryption"] : []
 
