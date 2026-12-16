@@ -127,7 +127,7 @@ run "autopilot_plus_workers" {
     }
   }
   assert {
-    condition     = output.gke_isolated_workers.kms_key_id == module.kms.kms_key_id
+    condition     = output.gke_isolated_workers.kms_key_id == local.gke_kms_key_id
     error_message = "The isolated cluster must use the deployment key."
   }
   assert {

@@ -41,6 +41,25 @@ variable "custom_labels" {
 }
 
 #----------------------------------------------------------------------------------------------
+# KMS
+#----------------------------------------------------------------------------------------------
+variable "kms_key_ids" {
+  description = "Caller-managed Cloud KMS CryptoKey resource IDs by service type. Leave null to use the module-managed shared key. Each key must be in the deployment region. Do not change these IDs after deployment."
+  type = object({
+    cloud_sql = string
+    redis     = string
+    gcs       = string
+    gke       = string
+  })
+  default = null
+
+  validation {
+    condition     = var.kms_key_ids == null ? true : alltrue([for key_id in values(var.kms_key_ids) : can(regex("^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$", key_id))])
+    error_message = "Each kms_key_ids value must be a full CryptoKey resource ID, not a key ring or CryptoKey version ID."
+  }
+}
+
+#----------------------------------------------------------------------------------------------
 # VPC
 #----------------------------------------------------------------------------------------------
 variable "create_vpc" {
