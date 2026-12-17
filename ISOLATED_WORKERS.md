@@ -365,15 +365,32 @@ Sandbox Service Helm release. The existing local SSD/XFS disks remain the workin
 storage; recovery restores the last completed filesystem checkpoint, not running
 processes or subsequent writes.
 
+`sandbox_checkpoint_retention_days` (default 14) deletes checkpoint objects that
+many days after they were uploaded. Shared base-image chunks are kept.
+Checkpoints are incremental: a recent checkpoint can still use chunks uploaded by
+earlier checkpoints, and those chunks keep their original upload time. When a
+required chunk expires, Loop starts a fresh sandbox in the same conversation, and
+files saved only in the old sandbox are lost. Set a retention period longer than
+saved files need to last.
+
+The rule applies to objects already in the bucket. The first apply, or lowering
+the value, deletes checkpoint objects already older than the retention period.
+
 Workers use host networking, so Google credentials come from their worker-node
 service account rather than ordinary Kubernetes Workload Identity annotations.
 Only that node identity receives `roles/storage.objectUser` on the checkpoint
 bucket. Keep guest access to metadata and host credentials blocked by the worker.
 See [GKE host-network identity restrictions](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity#restrictions_of).
 
-Checkpoint GC owns object deletion. The bucket uses Standard storage, disables
-versioning and soft delete, and has no object expiration rules; the general
-Brainstore/API storage lifecycle settings do not apply to it. Terraform abandons
+Two mechanisms delete checkpoint objects. Sandbox Service checkpoint GC removes
+objects that the sandbox's kept checkpoint no longer references, and never
+removes objects that checkpoint still needs. The age-based
+`sandbox_checkpoint_retention_days` rule deletes checkpoint objects by upload
+time whether or not a checkpoint still needs them, so saved checkpoints can
+disappear as described above. A second rule aborts incomplete multipart uploads
+after one day. The bucket uses Standard storage and disables versioning and soft
+delete, so deleted objects cannot be recovered. The general Brainstore/API
+storage lifecycle settings do not apply to it. Terraform abandons
 the bucket instead of deleting it when isolated workers are removed. Record the
 checkpoint URI before removal and retain its encryption key. Before re-enabling
 workers with existing checkpoints, import the original bucket into Terraform state

@@ -27,6 +27,17 @@ variable "sandbox_filesystems_enabled" {
   default     = false
 }
 
+variable "sandbox_checkpoint_retention_days" {
+  type        = number
+  description = "Days before Sandbox Service checkpoint objects expire. Shared base-image chunks are retained."
+  default     = 14
+
+  validation {
+    condition     = var.sandbox_checkpoint_retention_days >= 1 && floor(var.sandbox_checkpoint_retention_days) == var.sandbox_checkpoint_retention_days
+    error_message = "`sandbox_checkpoint_retention_days` must be a positive integer."
+  }
+}
+
 variable "gcs_uniform_bucket_level_access" {
   type        = bool
   description = "Boolean to enable uniform bucket level access on Braintrust GCS buckets."
