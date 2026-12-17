@@ -73,11 +73,11 @@ run "dns_endpoint_output_comes_from_the_primary_cluster" {
   }
 }
 
-run "dns_endpoint_internal_only" {
+run "dns_endpoint_user_access_off" {
   command = apply
   variables { gke_dns_endpoint_enabled = false }
   assert {
     condition     = !module.gke-cluster[0].gke_cluster_access.dns.allow_external_traffic
-    error_message = "false must keep the DNS endpoint closed to traffic from outside Google Cloud."
+    error_message = "false must turn off user access through the DNS endpoint."
   }
 }
