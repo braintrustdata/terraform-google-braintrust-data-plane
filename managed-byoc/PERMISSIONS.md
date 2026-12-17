@@ -6,7 +6,7 @@ The deployer grants have three groups. Each group has a different limit.
 
 | Group | Contents | Limit |
 | --- | --- | --- |
-| Project-wide | Reads that a name condition cannot match, Kubernetes, Cloud SQL users, service status, Loop DNS, and cleanup of a Cloud Run installer job from an earlier Loop installation. | No condition. GCP checks these requests on the project, or the API does not support conditions. |
+| Project-wide | Reads that a name condition cannot match, including the network endpoint groups that GKE names for an ingress, Kubernetes, Cloud SQL users, service status, Loop DNS, and cleanup of a Cloud Run installer job from an earlier Loop installation. | No condition. GCP checks these requests on the project, or the API does not support conditions. |
 | IAM management | IAM administration for the grants that the data-plane module makes. | Each grant allows only the roles that the module grants. The bootstrap accounts are excluded, except Workload Identity on the Loop installer account. |
 | Data plane | GKE, network, private services access, Cloud SQL, Redis, KMS, Storage, secrets, and the worker firewall role. | Name conditions on `deployment_name`, if `enable_name_conditions` is true. |
 
