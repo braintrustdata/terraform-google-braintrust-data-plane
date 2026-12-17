@@ -143,6 +143,11 @@ output "gke_cluster_endpoint" {
   description = "GKE cluster endpoint. Null when deploy_gke_cluster is false."
 }
 
+output "gke_cluster_dns_endpoint" {
+  value       = var.deploy_gke_cluster ? module.gke-cluster[0].gke_cluster_dns_endpoint : null
+  description = "DNS name of the GKE control plane endpoint, without a scheme. Clients authenticate with a Google access token. Null when deploy_gke_cluster is false or the cluster has no DNS endpoint."
+}
+
 output "gke_cluster_master_version" {
   value       = var.deploy_gke_cluster ? module.gke-cluster[0].gke_cluster_master_version : null
   description = "GKE cluster master version. Null when deploy_gke_cluster is false."

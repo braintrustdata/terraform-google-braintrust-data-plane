@@ -699,6 +699,12 @@ variable "gke_enable_private_endpoint" {
   default     = true
 }
 
+variable "gke_dns_endpoint_enabled" {
+  type        = bool
+  description = "Configure the IAM-authenticated DNS endpoint of the GKE cluster control plane. true allows user access through the DNS endpoint. false turns off user access through the DNS endpoint. Google-managed services can still use it. Callers still need IAM permission on the cluster. Kubernetes tokens and client certificates stay disabled on the DNS endpoint. Null keeps the existing endpoint configuration."
+  default     = null
+}
+
 variable "gke_deletion_protection" {
   description = "Whether to protect the GKE cluster from deletion."
   type        = bool
