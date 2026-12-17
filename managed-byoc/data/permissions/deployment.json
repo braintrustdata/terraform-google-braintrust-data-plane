@@ -7,10 +7,11 @@
   "roles": {
     "read": {
       "group": "project_wide",
-      "description": "Reads that a name condition cannot match: operation polling, project reads, and service account reads. No object, secret, log, or Kubernetes reads.",
+      "description": "Reads that a name condition cannot match: operation polling, project reads, service account reads, and reads of the network endpoint groups that GKE names. No object, secret, log, or Kubernetes reads.",
       "permissions": [
         "compute.globalOperations.get",
         "compute.instanceGroupManagers.list",
+        "compute.networkEndpointGroups.get",
         "compute.projects.get",
         "compute.regionOperations.get",
         "container.operations.get",

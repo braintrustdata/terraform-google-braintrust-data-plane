@@ -99,6 +99,13 @@ run "workload_roles_and_grants" {
   }
   assert {
     condition = (
+      contains(google_project_iam_custom_role.deployment["read"].permissions, "compute.networkEndpointGroups.get") &&
+      length(google_project_iam_member.deployment["read"].condition) == 0
+    )
+    error_message = "Deployment must read the network endpoint groups that GKE names for an ingress, so that a destroy can wait until they are gone."
+  }
+  assert {
+    condition = (
       contains(google_project_iam_custom_role.deployment["service_account_create"].permissions, "iam.serviceAccounts.create") &&
       contains(google_project_iam_custom_role.deployment["service_accounts"].permissions, "iam.serviceAccounts.enable") &&
       contains(google_project_iam_custom_role.deployment["service_accounts"].permissions, "iam.serviceAccounts.disable") &&
