@@ -142,18 +142,18 @@ variable "gke_kms_cmek_id" {
 
 variable "gke_maintenance_window" {
   type = object({
-    day        = number
+    day        = optional(number)
     start_time = string
   })
-  description = "Optional maintenance window settings for the GKE cluster."
+  description = "Maintenance window for the GKE cluster, in UTC. Without `day`, the window is daily at `start_time` and GKE selects its length. With `day` (1-7, Monday=1), the window is weekly on that day and lasts four hours from `start_time`."
   default = {
-    day        = 1       # default to Monday (1-7, Monday=1)
-    start_time = "08:00" # default to 8:00 AM UTC
+    start_time = "08:00"
   }
+  nullable = false
 
   validation {
-    condition     = var.gke_maintenance_window.day >= 1 && var.gke_maintenance_window.day <= 7
-    error_message = "`day` must be an integer between 1 and 7 (inclusive), where Monday=1."
+    condition     = var.gke_maintenance_window.day == null ? true : var.gke_maintenance_window.day >= 1 && var.gke_maintenance_window.day <= 7 && floor(var.gke_maintenance_window.day) == var.gke_maintenance_window.day
+    error_message = "`day` must be null or an integer between 1 and 7 (inclusive), where Monday=1."
   }
 
   validation {

@@ -276,7 +276,7 @@ module "gke_isolated_workers_cluster" {
   gke_services_node_service_account_id = local.isolated_services_account_id
   gke_node_network_tags                = [module.gke_isolated_workers_network[0].network_tag]
   gke_kms_cmek_id                      = local.gke_kms_key_id
-  gke_maintenance_window               = { day = 1, start_time = local.isolated_workers.maintenance_start_time }
+  gke_maintenance_window               = { start_time = local.isolated_workers.maintenance_start_time }
 }
 
 module "gke_loop_bootstrap" {

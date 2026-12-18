@@ -305,6 +305,23 @@ After an expansion, do not set a smaller range that still contains the first ran
 For an existing deployment, the first apply after the upgrade records the current range.
 Do not change `subnet_cidr_range` in that apply.
 
+## GKE maintenance window
+
+`gke_maintenance_window` sets the GKE maintenance window in UTC.
+
+- Without `day`, the window is daily at `start_time`. GKE selects the length of a daily window. This is the default.
+- With `day` (1-7, Monday=1), the window is weekly on that day. It starts at `start_time` and lasts four hours.
+
+The weekly window uses a GKE recurring window with a weekly RRULE.
+GKE requires a window of at least four hours and 48 hours of availability in each 92-day period.
+A four-hour weekly window gives at least 52 hours in 92 days.
+GKE reads the day of the week in UTC.
+See [Configure maintenance windows](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/maintenance-windows-and-exclusions).
+
+Earlier module versions ignored `day` and always set a daily window.
+If your configuration sets `day`, the next apply changes the cluster to a weekly window.
+To keep the daily window, remove `day`.
+
 ## Cloud SQL machine types
 
 The module supports only Cloud SQL Enterprise Plus.
