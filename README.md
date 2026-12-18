@@ -400,6 +400,18 @@ Cloud SQL completed each change in one second, and PostgreSQL did not stop.
 If an interruption of the database is not acceptable, apply this module version in a maintenance window.
 To delay the change, set `postgres_final_backup_retention_days = null` until the maintenance window.
 
+> [!WARNING]
+> Check `gcs_bucket_deletion_policy` and `gcs_force_destroy` before you apply this version to a deployment with isolated workers.
+> Earlier versions always kept the sandbox filesystems bucket and its checkpoints.
+> This version applies both inputs to that bucket.
+> If `gcs_bucket_deletion_policy` is `DELETE` and `gcs_force_destroy` is `true`, a later destroy deletes the bucket and its checkpoints.
+> If `gcs_bucket_deletion_policy` is `DELETE` and `gcs_force_destroy` is `false`, the destroy fails while the bucket holds objects.
+> The bucket has no soft-delete retention, so the checkpoints cannot be recovered.
+> To keep the bucket, set `gcs_bucket_deletion_policy = "ABANDON"` before the destroy.
+
+If you call the `modules/redis` child module directly, add the new `project_number` input.
+The module uses it for the Memorystore service agent. The root module supplies it.
+
 ## Private registries
 
 If you use a private registry, grant the node service account the permissions required to pull images.
