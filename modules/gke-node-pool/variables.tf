@@ -197,6 +197,13 @@ variable "respect_pdb_on_delete" {
   nullable    = false
 }
 
+variable "send_pdb_opt_out" {
+  type        = bool
+  description = "Whether a false `respect_pdb_on_delete` sends an explicit disabled drain configuration. The provider keeps the current value when the block is omitted, so an existing pool needs the explicit value to turn PDB protection off."
+  default     = false
+  nullable    = false
+}
+
 variable "max_unavailable" {
   type        = number
   description = "Maximum unavailable nodes during an upgrade."

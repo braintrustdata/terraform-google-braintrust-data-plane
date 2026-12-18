@@ -864,6 +864,7 @@ variable "gke_isolated_workers" {
     deletion_protection    = optional(bool, true)
     release_channel        = optional(string, "REGULAR")
     maintenance_start_time = optional(string, "08:00")
+    respect_pdb_on_delete  = optional(bool, false)
 
     ingress_rules = optional(map(object({
       source_ranges = set(string)

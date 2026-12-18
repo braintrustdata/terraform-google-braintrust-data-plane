@@ -168,6 +168,14 @@ To retain the previous two-zone baseline when upgrading, explicitly set
 `services_pool.node_locations`, `total_min_node_count = 2`, and `total_max_node_count = 4`.
 Changing zones can add or remove nodes.
 
+`respect_pdb_on_delete` controls PodDisruptionBudget protection when GKE deletes
+the `services` and `isolated-workers` pools. The default is `false`. Terraform deletes
+these pools only when isolated workers are turned off or the deployment is destroyed.
+Stop new allocations and drain active sandboxes before either change.
+With `true`, a worker PodDisruptionBudget with `maxUnavailable: 0` blocks the node
+drain, and GKE forces the pool deletion only after one hour.
+The module sends the value to existing pools as an in-place update.
+
 Node autoscaling responds to pending Kubernetes Pods, not sandbox occupancy.
 The worker Helm release controls the worker replica count; raise its `replicas`
 to request more workers, keeping the node-pool maximum high enough to schedule them.

@@ -184,6 +184,10 @@ The per-pool `respect_pdb_on_delete` option defaults to `true`. GKE respects Hel
 
 Set `respect_pdb_on_delete = false` only to opt out of deletion protection. This option omits `node_drain_config` for new pools.
 
+The isolated worker pools use `gke_isolated_workers.respect_pdb_on_delete` instead. It defaults to `false` for both pools.
+Terraform deletes these pools only when isolated workers are turned off or the deployment is destroyed.
+See [Isolated worker infrastructure](ISOLATED_WORKERS.md).
+
 The module leaves custom drain timeouts unset because those values require project enablement from Google.
 The basic PDB option still requires verification against the target GKE project.
 

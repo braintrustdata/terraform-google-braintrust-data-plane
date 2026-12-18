@@ -114,6 +114,9 @@ Automatic replacement preserves the workload label without a Helm change.
 The per-pool `respect_pdb_on_delete` option defaults to `true`.
 When enabled, node pool deletion respects PodDisruptionBudgets for up to one hour.
 The module omits `node_drain_config` when the option is false.
+The isolated worker pools set `send_pdb_opt_out`, so a false value sends a disabled `node_drain_config`.
+The provider keeps the current value of an omitted block, so only the explicit value turns protection off on an existing pool.
+`gke_isolated_workers.respect_pdb_on_delete` defaults to `false`, because a worker PDB with `maxUnavailable: 0` blocks the drain for one hour.
 Do not set custom drain timeout values. GKE requires project enablement for those values.
 Initial capacity derives from the total minimum and effective zones, rounded up per zone.
 Ignore later changes to initial_node_count so autoscaler minimum changes do not replace pools.
