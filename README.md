@@ -303,7 +303,10 @@ Any other change replaces the subnet, and the replacement fails because the subn
 The module records the subnet range of the first apply in the state.
 A plan fails when the new range does not contain that recorded range.
 The check does not know about later expansions.
-After an expansion, do not set a smaller range that still contains the first range. GCP refuses that change at apply.
+After an expansion, do not set a smaller range, even one that still contains the first range.
+The provider compares the new range with the current range of the subnet. A smaller range is a shrink, and the provider plans a replacement of the subnet.
+The same applies after an apply that expanded the subnet and then failed. A return to the earlier range plans a replacement.
+Do not apply a plan that replaces the subnet.
 For an existing deployment, the first apply after the upgrade records the current range.
 Do not change `subnet_cidr_range` in that apply.
 

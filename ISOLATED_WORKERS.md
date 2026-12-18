@@ -179,6 +179,10 @@ Drain active sandboxes before a boot disk change too.
 With `true`, a worker PodDisruptionBudget with `maxUnavailable: 0` blocks the node
 drain, and GKE forces the pool deletion only after one hour.
 The module sends the value to existing pools as an in-place update.
+The Google provider can omit a `false` value from the update request, so GKE can keep
+the earlier setting. After the update of an existing pool, check `nodeDrainConfig`
+with `gcloud container node-pools describe`. If PDB protection is still on, drain the
+workers before Terraform deletes the pool.
 
 Node autoscaling responds to pending Kubernetes Pods, not sandbox occupancy.
 The worker Helm release controls the worker replica count; raise its `replicas`
