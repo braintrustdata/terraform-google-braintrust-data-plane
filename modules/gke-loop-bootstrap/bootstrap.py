@@ -51,7 +51,7 @@ class Api:
             self.expires = time.monotonic() + value["expires_in"] - 60
         return self.token
 
-    def request(self, url, method="GET", body=None, missing=False):
+    def request(self, url, method="GET", body=None, missing=False, absent=(404,)):
         deadline = time.monotonic() + 120
         while True:
             request = urllib.request.Request(
@@ -64,7 +64,7 @@ class Api:
                 with urllib.request.urlopen(request, timeout=30) as response:
                     return json.load(response)
             except urllib.error.HTTPError as error:
-                if error.code == 404 and missing:
+                if missing and error.code in absent:
                     return None
                 if error.code not in (403, 429, 500, 502, 503, 504) or time.monotonic() >= deadline:
                     raise RuntimeError(f"Bootstrap API request failed ({error.code})") from None
@@ -73,6 +73,17 @@ class Api:
     def read_secret(self, name, version="latest"):
         value = self.request(f"https://secretmanager.googleapis.com/v1/{name}/versions/{version}:access", missing=True)
         return None if value is None else base64.b64decode(value["payload"]["data"])
+
+    def read_license(self, name):
+        """Return the payload and the resolved version name, or None.
+
+        Secret Manager returns 404 for a missing secret or version and 400 (FAILED_PRECONDITION)
+        for a disabled or destroyed version. The installer treats both as an unusable license.
+        """
+        value = self.request(f"https://secretmanager.googleapis.com/v1/{name}/versions/latest:access", missing=True, absent=(400, 404))
+        if value is None:
+            return None
+        return {"value": base64.b64decode(value["payload"]["data"]), "version": value.get("name") or name}
 
     def write_secret(self, name, value):
         return self.request(
@@ -161,15 +172,22 @@ def kube_upsert(api, endpoint, namespace, name, data):
         api.request(f"{endpoint}/api/v1/namespaces/{namespace}/secrets", "POST", body)
 
 
-def worker_values(config, bundles, licensed):
-    revision = hashlib.sha256((bundles["server"]["cert"] + bundles["client"]["cert"]).encode()).hexdigest()
+def worker_values(config, bundles, license_version=None):
+    # tlsRevision is the only chart value in the worker pod template annotations. The worker controller
+    # replaces workers whose template changed. The license version name joins the hash, so a different
+    # license secret or version replaces the workers. The name is not secret. The license value never
+    # enters the hash. Without a license, the hash is the same as before, so no replacement starts.
+    material = bundles["server"]["cert"] + bundles["client"]["cert"]
+    if license_version:
+        material += "\nlicense:" + license_version
+    revision = hashlib.sha256(material.encode()).hexdigest()
     values = {
         "hostname": config["hostname"], "image": "public.ecr.aws/braintrust/sandbox-service:" + config["services_version"],
         "replicas": config["replicas"], "gitResources": True, "nodePrep": {"enabled": True}, "tlsRevision": revision,
         "externalDns": {"enabled": True, "provider": "google", "extraArgs": config["dns_args"]},
         "filesystemRetention": True, "checkpointStore": config["checkpoint_store"],
     }
-    if licensed:
+    if license_version:
         managed = ("BRAINSTORE_LICENSE_KEY", "BRAINSTORE_CONTROL_PLANE_TELEMETRY", "BRAINTRUST_ENV")
         values["env"] = [item for item in config["overrides"].get("env") or [] if item["name"] not in managed] + [
             {"name": managed[0], "valueFrom": {"secretKeyRef": {"name": "sandbox-telemetry", "key": "license-key"}}},
@@ -210,11 +228,16 @@ def install(api, config, directory):
     client, server = bundles["client"], bundles["server"]
     kube_upsert(api, endpoint, namespace, "sandbox-client-tls", {"client.pem": client["cert"], "client.key": client["key"], "server-ca.pem": client["ca_cert"]})
     kube_upsert(api, endpoint, namespace, "sandbox-tls", {"cert.pem": server["cert"], "key.pem": server["key"], "ca_cert.pem": server["ca_cert"]})
-    license_key = None
+    license_version = None
     if config["license_secret"]:
-        license_key = api.read_secret(f"projects/{config['project']}/secrets/{config['license_secret']}")
-        if license_key is not None:
-            kube_upsert(api, endpoint, namespace, "sandbox-telemetry", {"license-key": license_key.decode()})
+        name = f"projects/{config['project']}/secrets/{config['license_secret']}"
+        license = api.read_license(name)
+        if license is None:
+            # Workers without the configured license would start unlicensed. Stop before the chart changes.
+            raise RuntimeError(f"License secret {name} does not exist or its latest version is not enabled; "
+                               "add an enabled version or remove the license secret setting")
+        license_version = license["version"]
+        kube_upsert(api, endpoint, namespace, "sandbox-telemetry", {"license-key": license["value"].decode()})
     with urllib.request.urlopen(config["helm_url"], timeout=60) as response:
         archive = response.read()
     if hashlib.sha256(archive).hexdigest() != config["helm_sha256"]:
@@ -236,7 +259,7 @@ def install(api, config, directory):
         "contexts": [{"name": "workers", "context": {"cluster": "workers", "user": "installer", "namespace": namespace}}],
     }))
     overrides = private_file(directory / "overrides.json", json.dumps(config["overrides"]))
-    managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key is not None)))
+    managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_version)))
     print("Installing worker chart and waiting for readiness", flush=True)
     # Filesystem-preserving replacement can spend 30 minutes draining a worker.
     deadline = time.monotonic() + 2400

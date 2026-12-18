@@ -54,8 +54,10 @@ This sets the worker and runtime version without requiring a new data-plane
 module release. The worker chart has a separate pinned URL and checksum; an image
 override does not change that chart. Defaults in `VERSIONS.json` are updated with
 data-plane releases, not automatically with every primary chart release.
-`brainstore_license_secret_name` defaults to `brainstore-license-key`; set it to an
-empty string to omit worker telemetry license lookup.
+`brainstore_license_secret_name` defaults to `brainstore-license-key`. Set it to an
+empty string to omit the worker telemetry license. If the name is set, the secret and
+an enabled latest version must exist. If not, the installer fails before the chart
+changes. See [License changes](modules/gke-loop-bootstrap/README.md#license-changes).
 The module grants the installer read access to that secret. If you already grant
 this access another way, set `loop_runtime_options.grant_license_access = false`.
 
