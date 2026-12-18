@@ -6,6 +6,7 @@ output "bootstrap" {
     project_number                   = tostring(data.google_project.customer.number)
     region                           = var.region
     license_secrets                  = sort(tolist(var.license_secrets))
+    license_secret_prefix            = var.license_secret_prefix
     issuable                         = false
     machine_execution_supported      = false
     diagnostics_activation_supported = true
