@@ -128,6 +128,7 @@ run "redis_uses_its_selected_crypto_key" {
 
   variables {
     deployment_name      = "braintrust"
+    project_number       = "123456789012"
     redis_network        = "projects/braintrust-test/global/networks/primary"
     redis_kms_cmek_id    = "projects/customer-kms/locations/us-central1/keyRings/data/cryptoKeys/redis"
     redis_memory_size_gb = 5
@@ -150,6 +151,7 @@ run "external_redis_key_leaves_iam_to_key_owner" {
 
   variables {
     deployment_name           = "braintrust"
+    project_number            = "123456789012"
     redis_network             = "projects/braintrust-test/global/networks/primary"
     redis_kms_cmek_id         = "projects/customer-kms/locations/us-central1/keyRings/data/cryptoKeys/redis"
     redis_memory_size_gb      = 5

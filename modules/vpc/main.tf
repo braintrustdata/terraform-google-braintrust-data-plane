@@ -8,11 +8,40 @@ resource "google_compute_network" "vpc" {
   routing_mode                    = "REGIONAL"
 }
 
+# Terraform cannot read the prior value of an argument during a plan. This
+# resource keeps the subnet range of the first apply in the state, because
+# ignore_changes stops later updates. The subnet precondition compares the new
+# range with it.
+resource "terraform_data" "subnet_cidr_baseline" {
+  input = var.subnet_cidr_range
+
+  lifecycle {
+    ignore_changes = [input]
+  }
+}
+
+locals {
+  subnet_cidr_baseline = terraform_data.subnet_cidr_baseline.output
+  subnet_cidr_prefix   = split("/", var.subnet_cidr_range)[1]
+}
+
 resource "google_compute_subnetwork" "subnets" {
   name                     = "${var.deployment_name}-${var.vpc_name}-private"
   network                  = google_compute_network.vpc.self_link
   ip_cidr_range            = var.subnet_cidr_range
   private_ip_google_access = true
+
+  lifecycle {
+    # GCP expands a subnet range in place. Any other change replaces the
+    # subnet, and the new subnet has the same fixed name, so GCP refuses it.
+    precondition {
+      condition = (
+        tonumber(local.subnet_cidr_prefix) <= tonumber(split("/", local.subnet_cidr_baseline)[1]) &&
+        cidrhost(var.subnet_cidr_range, 0) == cidrhost("${split("/", local.subnet_cidr_baseline)[0]}/${local.subnet_cidr_prefix}", 0)
+      )
+      error_message = "subnet_cidr_range must contain the subnet range of the first apply (${local.subnet_cidr_baseline}). GCP changes a subnet range in place only when the new range contains the current range. Another change replaces the subnet, and the replacement fails because the subnet name is fixed."
+    }
+  }
 
   dynamic "log_config" {
     for_each = var.subnet_flow_logs_config == null ? [] : [var.subnet_flow_logs_config]

@@ -288,6 +288,20 @@ Follow its README for setup and deployment.
 Both examples use production-sized defaults.
 An existing deployment must keep its initial cluster mode.
 
+## Subnet range changes
+
+With `create_vpc = true`, you can only expand `subnet_cidr_range`.
+The new range must contain the current range, for example `10.0.0.0/24` to `10.0.0.0/22`.
+GCP expands a subnet range in place.
+Any other change replaces the subnet, and the replacement fails because the subnet name is fixed.
+
+The module records the subnet range of the first apply in the state.
+A plan fails when the new range does not contain that recorded range.
+The check does not know about later expansions.
+After an expansion, do not set a smaller range that still contains the first range. GCP refuses that change at apply.
+For an existing deployment, the first apply after the upgrade records the current range.
+Do not change `subnet_cidr_range` in that apply.
+
 ## Cloud SQL machine types
 
 The module supports only Cloud SQL Enterprise Plus.

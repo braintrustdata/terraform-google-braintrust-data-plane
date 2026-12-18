@@ -107,6 +107,7 @@ module "redis" {
   source = "./modules/redis"
 
   deployment_name           = var.deployment_name
+  project_number            = data.google_project.current.number
   custom_labels             = var.custom_labels
   redis_network             = var.create_vpc ? module.vpc[0].network_self_link : var.existing_network_self_link
   redis_kms_cmek_id         = local.redis_kms_key_id

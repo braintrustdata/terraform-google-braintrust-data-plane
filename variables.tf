@@ -75,7 +75,7 @@ variable "vpc_name" {
 }
 
 variable "subnet_cidr_range" {
-  description = "CIDR range for the subnet to deploy resources to (when create_vpc is true)."
+  description = "CIDR range for the subnet to deploy resources to (when create_vpc is true). After the first apply, a change must expand the range: the new range must contain the current range."
   type        = string
   default     = "10.0.0.0/24"
 }
