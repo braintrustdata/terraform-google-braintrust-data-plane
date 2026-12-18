@@ -52,7 +52,7 @@ variable "gcs_force_destroy" {
 
 variable "gcs_bucket_deletion_policy" {
   type        = string
-  description = "What Terraform does with the Brainstore, API, and access log buckets when they are destroyed. DELETE deletes each bucket. ABANDON removes each bucket from the Terraform state and leaves the bucket and its objects in the project. PREVENT makes the destroy fail. The default null sets no policy on the buckets, so a deletion_policy in the google provider block applies. Without a provider-level policy, the provider deletes each bucket."
+  description = "What Terraform does with the Brainstore, API, and access log buckets when they are destroyed. DELETE deletes each bucket. ABANDON removes each bucket from the Terraform state and leaves the bucket and its objects in the project. PREVENT makes the destroy fail. The default null sets no policy on these buckets, so a deletion_policy in the google provider block applies. Without a provider-level policy, the provider deletes each bucket. The sandbox filesystems bucket also uses a value that you set, but null keeps that bucket (ABANDON)."
   default     = null
   nullable    = true
 

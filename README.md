@@ -352,8 +352,11 @@ Terraform reads these values from the state, not from the configuration.
 Before a destroy, apply the configuration with the values that you want.
 
 If the isolated workers are configured, the module also creates a sandbox filesystems bucket.
-That bucket has a fixed `ABANDON` policy and stays in the project after each destroy.
-`gcs_bucket_deletion_policy` and `gcs_force_destroy` do not apply to it. Refer to [ISOLATED_WORKERS.md](ISOLATED_WORKERS.md).
+`gcs_bucket_deletion_policy` and `gcs_force_destroy` also apply to that bucket, with one difference.
+If `gcs_bucket_deletion_policy` is `null`, the bucket uses `ABANDON` and stays in the project after each destroy.
+The provider-level policy does not apply to it.
+To delete the bucket with its objects, set `gcs_bucket_deletion_policy = "DELETE"` and `gcs_force_destroy = true`.
+The `data_bucket_deletion_policies` output shows the policy of the bucket. Refer to [ISOLATED_WORKERS.md](ISOLATED_WORKERS.md).
 
 The `google` provider block accepts a `deletion_policy` argument that applies to each resource without its own policy.
 The two policy inputs relate to that argument differently:

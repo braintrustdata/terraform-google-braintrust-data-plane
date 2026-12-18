@@ -400,8 +400,11 @@ time whether or not a checkpoint still needs them, so saved checkpoints can
 disappear as described above. A second rule aborts incomplete multipart uploads
 after one day. The bucket uses Standard storage and disables versioning and soft
 delete, so deleted objects cannot be recovered. The general Brainstore/API
-storage lifecycle settings do not apply to it. Terraform abandons
-the bucket instead of deleting it when isolated workers are removed. Record the
+storage lifecycle settings do not apply to it. By default, Terraform abandons
+the bucket instead of deleting it when isolated workers are removed or the deployment
+is destroyed. If you set `gcs_bucket_deletion_policy`, the bucket uses that policy.
+With `DELETE`, the removal of isolated workers also deletes the bucket, and
+`gcs_force_destroy = true` lets Terraform delete its objects. Record the
 checkpoint URI before removal and retain its encryption key. Before re-enabling
 workers with existing checkpoints, import the original bucket into Terraform state
 rather than creating a replacement checkpoint store.
