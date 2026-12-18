@@ -307,6 +307,8 @@ allow the connection.
 Only worker nodes receive runtime ingress on TCP 9400. The endpoint is
 `https://workers.<dns_name>:9400`; external-dns creates its A/TXT records from the
 worker headless Service after Helm starts. Terraform creates no worker records.
+The zone uses `force_destroy`, so a destroy also deletes the records that external-dns
+wrote. After the worker cluster is deleted, external-dns cannot remove them itself.
 Discovery also reserves an internal IP in the primary subnet, publishes
 `loop-egress.<dns_name>`, and permits worker egress to that IP on TCP 4002 for Loop's
 Git proxy. The Loop Helm release binds its internal load balancer to
