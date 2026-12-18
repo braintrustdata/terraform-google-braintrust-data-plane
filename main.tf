@@ -23,6 +23,11 @@ locals {
     }
   }) : (var.gke_isolated_workers.enabled ? var.gke_isolated_workers : null)
 
+  # GKE places the nodes of a regional cluster in three zones when the cluster
+  # sets no node locations. The clusters in this module set none. The node pool
+  # capacity check uses this count before the cluster exists.
+  gke_default_node_zone_count = 3
+
   isolated_cluster_prefix = length(var.deployment_name) <= 19 ? replace(var.deployment_name, "_", "-") : "${substr(replace(var.deployment_name, "_", "-"), 0, 12)}-${substr(sha256(var.deployment_name), 0, 6)}"
   isolated_cluster_name   = "${local.isolated_cluster_prefix}-gke-isolated-workers"
 
@@ -107,6 +112,7 @@ module "redis" {
   source = "./modules/redis"
 
   deployment_name           = var.deployment_name
+  project_number            = data.google_project.current.number
   custom_labels             = var.custom_labels
   redis_network             = var.create_vpc ? module.vpc[0].network_self_link : var.existing_network_self_link
   redis_kms_cmek_id         = local.redis_kms_key_id
@@ -190,6 +196,7 @@ module "gke-standard-node-pool" {
   location_policy             = each.value.location_policy
   node_locations              = each.value.node_locations
   cluster_node_locations      = module.gke-cluster[0].gke_node_locations
+  node_location_count         = each.value.node_locations == null ? local.gke_default_node_zone_count : null
   workload                    = each.value.workload
   labels                      = each.value.labels
   taints                      = each.value.taints
@@ -269,7 +276,7 @@ module "gke_isolated_workers_cluster" {
   gke_services_node_service_account_id = local.isolated_services_account_id
   gke_node_network_tags                = [module.gke_isolated_workers_network[0].network_tag]
   gke_kms_cmek_id                      = local.gke_kms_key_id
-  gke_maintenance_window               = { day = 1, start_time = local.isolated_workers.maintenance_start_time }
+  gke_maintenance_window               = { start_time = local.isolated_workers.maintenance_start_time }
 }
 
 module "gke_loop_bootstrap" {
@@ -312,7 +319,10 @@ module "gke_isolated_services_pool" {
   total_max_node_count   = local.isolated_workers.services_pool.total_max_node_count
   node_locations         = local.isolated_workers.services_pool.node_locations != null ? local.isolated_workers.services_pool.node_locations : slice(sort(tolist(module.gke_isolated_workers_cluster[0].gke_node_locations)), 0, 1)
   cluster_node_locations = module.gke_isolated_workers_cluster[0].gke_node_locations
+  node_location_count    = local.isolated_workers.services_pool.node_locations != null ? null : 1
   network_tags           = [module.gke_isolated_workers_network[0].network_tag]
+  respect_pdb_on_delete  = local.isolated_workers.respect_pdb_on_delete
+  send_pdb_opt_out       = true
   # The published Sandbox Service chart schedules its controller and DNS here.
   labels = { "braintrust.io/workload" = "sandbox-system" }
 }
@@ -335,6 +345,8 @@ module "gke_isolated_workers_pool" {
   disk_size_gb                 = local.isolated_workers.boot_disk_size_gb
   enable_nested_virtualization = true
   raw_local_ssd                = true
+  respect_pdb_on_delete        = local.isolated_workers.respect_pdb_on_delete
+  send_pdb_opt_out             = true
   network_tags                 = [module.gke_isolated_workers_network[0].network_tag, "${module.gke_isolated_workers_network[0].network_tag}-workers"]
   # The published Sandbox Service chart selects and tolerates these.
   labels = { "nested-virtualization" = "enabled", "braintrust.io/workload" = "sandbox-service" }
@@ -349,4 +361,7 @@ module "gke_isolated_workers_pool" {
     slice(sort(tolist(module.gke_isolated_workers_cluster[0].gke_node_locations)), 0, 1)
   ) : local.isolated_workers.node_locations
   cluster_node_locations = module.gke_isolated_workers_cluster[0].gke_node_locations
+  node_location_count = local.isolated_workers.node_locations != null ? null : (
+    var.enable_loop_runtime ? 1 : local.gke_default_node_zone_count
+  )
 }

@@ -184,6 +184,12 @@ The per-pool `respect_pdb_on_delete` option defaults to `true`. GKE respects Hel
 
 Set `respect_pdb_on_delete = false` only to opt out of deletion protection. This option omits `node_drain_config` for new pools.
 
+The isolated worker pools use `gke_isolated_workers.respect_pdb_on_delete` instead. It defaults to `false` for both pools.
+Terraform deletes these pools when isolated workers are turned off, when the deployment is destroyed, or when a change replaces the pool.
+A change to `gke_isolated_workers.machine_type` replaces the worker pool.
+With `false`, these deletions do not wait for PodDisruptionBudgets. Stop new allocations and drain active sandboxes before any of these changes.
+See [Isolated worker infrastructure](ISOLATED_WORKERS.md).
+
 The module leaves custom drain timeouts unset because those values require project enablement from Google.
 The basic PDB option still requires verification against the target GKE project.
 
@@ -193,6 +199,9 @@ A writer budget of `minAvailable: 1` blocks voluntary eviction when only one wri
 
 For a resource replacement, Terraform creates the new pool before it deletes the old pool.
 Initial nodes per zone equal the total minimum divided by the effective zone count, rounded up.
+`total_max_node_count` must equal or exceed the initial nodes per zone multiplied by the zone count.
+If a pool sets no `node_locations`, the plan uses three zones for this check. GKE uses three zones for a regional cluster that sets no node locations.
+With this count, the check runs at plan time, also before the cluster exists.
 The default Brainstore minimum creates two nodes in each of three zones.
 The module rejects a maximum below the rounded initial capacity.
 Later autoscaler minimum changes do not replace the pool.
@@ -284,6 +293,40 @@ Follow its README for setup and deployment.
 Both examples use production-sized defaults.
 An existing deployment must keep its initial cluster mode.
 
+## Subnet range changes
+
+With `create_vpc = true`, you can only expand `subnet_cidr_range`.
+The new range must contain the current range, for example `10.0.0.0/24` to `10.0.0.0/22`.
+GCP expands a subnet range in place.
+Any other change replaces the subnet, and the replacement fails because the subnet name is fixed.
+
+The module records the subnet range of the first apply in the state.
+A plan fails when the new range does not contain that recorded range.
+The check does not know about later expansions.
+After an expansion, do not set a smaller range, even one that still contains the first range.
+The provider compares the new range with the current range of the subnet. A smaller range is a shrink, and the provider plans a replacement of the subnet.
+The same applies after an apply that expanded the subnet and then failed. A return to the earlier range plans a replacement.
+Do not apply a plan that replaces the subnet.
+For an existing deployment, the first apply after the upgrade records the current range.
+Do not change `subnet_cidr_range` in that apply.
+
+## GKE maintenance window
+
+`gke_maintenance_window` sets the GKE maintenance window in UTC.
+
+- Without `day`, the window is daily at `start_time`. GKE selects the length of a daily window. This is the default.
+- With `day` (1-7, Monday=1), the window is weekly on that day. It starts at `start_time` and lasts four hours.
+
+The weekly window uses a GKE recurring window with a weekly RRULE.
+GKE requires a window of at least four hours and 48 hours of availability in each 92-day period.
+A four-hour weekly window gives at least 52 hours in 92 days.
+GKE reads the day of the week in UTC.
+See [Configure maintenance windows](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/maintenance-windows-and-exclusions).
+
+Earlier module versions ignored `day` and always set a daily window.
+If your configuration sets `day`, the next apply changes the cluster to a weekly window.
+To keep the daily window, remove `day`.
+
 ## Cloud SQL machine types
 
 The module supports only Cloud SQL Enterprise Plus.
@@ -314,8 +357,11 @@ Terraform reads these values from the state, not from the configuration.
 Before a destroy, apply the configuration with the values that you want.
 
 If the isolated workers are configured, the module also creates a sandbox filesystems bucket.
-That bucket has a fixed `ABANDON` policy and stays in the project after each destroy.
-`gcs_bucket_deletion_policy` and `gcs_force_destroy` do not apply to it. Refer to [ISOLATED_WORKERS.md](ISOLATED_WORKERS.md).
+`gcs_bucket_deletion_policy` and `gcs_force_destroy` also apply to that bucket, with one difference.
+If `gcs_bucket_deletion_policy` is `null`, the bucket uses `ABANDON` and stays in the project after each destroy.
+The provider-level policy does not apply to it.
+To delete the bucket with its objects, set `gcs_bucket_deletion_policy = "DELETE"` and `gcs_force_destroy = true`.
+The `data_bucket_deletion_policies` output shows the policy of the bucket. Refer to [ISOLATED_WORKERS.md](ISOLATED_WORKERS.md).
 
 The `google` provider block accepts a `deletion_policy` argument that applies to each resource without its own policy.
 The two policy inputs relate to that argument differently:
@@ -356,6 +402,18 @@ Cloud SQL completed each change in one second, and PostgreSQL did not stop.
 
 If an interruption of the database is not acceptable, apply this module version in a maintenance window.
 To delay the change, set `postgres_final_backup_retention_days = null` until the maintenance window.
+
+> [!WARNING]
+> Check `gcs_bucket_deletion_policy` and `gcs_force_destroy` before you apply this version to a deployment with isolated workers.
+> Earlier versions always kept the sandbox filesystems bucket and its checkpoints.
+> This version applies both inputs to that bucket.
+> If `gcs_bucket_deletion_policy` is `DELETE` and `gcs_force_destroy` is `true`, a later destroy deletes the bucket and its checkpoints.
+> If `gcs_bucket_deletion_policy` is `DELETE` and `gcs_force_destroy` is `false`, the destroy fails while the bucket holds objects.
+> The bucket has no soft-delete retention, so the checkpoints cannot be recovered.
+> To keep the bucket, set `gcs_bucket_deletion_policy = "ABANDON"` before the destroy.
+
+If you call the `modules/redis` child module directly, add the new `project_number` input.
+The module uses it for the Memorystore service agent. The root module supplies it.
 
 ## Private registries
 

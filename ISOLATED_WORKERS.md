@@ -168,6 +168,22 @@ To retain the previous two-zone baseline when upgrading, explicitly set
 `services_pool.node_locations`, `total_min_node_count = 2`, and `total_max_node_count = 4`.
 Changing zones can add or remove nodes.
 
+`respect_pdb_on_delete` controls PodDisruptionBudget protection when GKE deletes
+the `services` and `isolated-workers` pools. The default is `false`. Terraform deletes
+a pool when isolated workers are turned off, when the deployment is destroyed, or when
+a change replaces the pool. A machine type change replaces the pool. Stop new
+allocations and drain active sandboxes before any of these changes.
+A boot disk type or size change does not replace the pool. GKE recreates the
+nodes with the node upgrade strategy, and node recreation destroys sandbox state.
+Drain active sandboxes before a boot disk change too.
+With `true`, a worker PodDisruptionBudget with `maxUnavailable: 0` blocks the node
+drain, and GKE forces the pool deletion only after one hour.
+The module sends the value to existing pools as an in-place update.
+The Google provider can omit a `false` value from the update request, so GKE can keep
+the earlier setting. After the update of an existing pool, check `nodeDrainConfig`
+with `gcloud container node-pools describe`. If PDB protection is still on, drain the
+workers before Terraform deletes the pool.
+
 Node autoscaling responds to pending Kubernetes Pods, not sandbox occupancy.
 The worker Helm release controls the worker replica count; raise its `replicas`
 to request more workers, keeping the node-pool maximum high enough to schedule them.
@@ -307,6 +323,8 @@ allow the connection.
 Only worker nodes receive runtime ingress on TCP 9400. The endpoint is
 `https://workers.<dns_name>:9400`; external-dns creates its A/TXT records from the
 worker headless Service after Helm starts. Terraform creates no worker records.
+The zone uses `force_destroy`, so a destroy also deletes the records that external-dns
+wrote. After the worker cluster is deleted, external-dns cannot remove them itself.
 Discovery also reserves an internal IP in the primary subnet, publishes
 `loop-egress.<dns_name>`, and permits worker egress to that IP on TCP 4002 for Loop's
 Git proxy. The Loop Helm release binds its internal load balancer to
@@ -390,8 +408,11 @@ time whether or not a checkpoint still needs them, so saved checkpoints can
 disappear as described above. A second rule aborts incomplete multipart uploads
 after one day. The bucket uses Standard storage and disables versioning and soft
 delete, so deleted objects cannot be recovered. The general Brainstore/API
-storage lifecycle settings do not apply to it. Terraform abandons
-the bucket instead of deleting it when isolated workers are removed. Record the
+storage lifecycle settings do not apply to it. By default, Terraform abandons
+the bucket instead of deleting it when isolated workers are removed or the deployment
+is destroyed. If you set `gcs_bucket_deletion_policy`, the bucket uses that policy.
+With `DELETE`, the removal of isolated workers also deletes the bucket, and
+`gcs_force_destroy = true` lets Terraform delete its objects. Record the
 checkpoint URI before removal and retain its encryption key. Before re-enabling
 workers with existing checkpoints, import the original bucket into Terraform state
 rather than creating a replacement checkpoint store.

@@ -231,10 +231,14 @@ resource "google_project_iam_custom_role" "license" {
   depends_on  = [google_project_service.required]
 }
 
+# The provider reads the project of a secret grant from secret_id. The grant
+# uses the project from the same path, so a project number does not change to
+# the project ID on each plan and replace the grant. The custom role stays in
+# the project ID form.
 resource "google_secret_manager_secret_iam_member" "license" {
   for_each = local.license_secret_projects
 
-  project   = each.value
+  project   = split("/", each.key)[1]
   secret_id = each.key
   role      = google_project_iam_custom_role.license[each.value].name
   member    = "serviceAccount:${google_service_account.bootstrap["deployment"].email}"

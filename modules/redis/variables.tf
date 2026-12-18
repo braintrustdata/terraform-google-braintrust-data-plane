@@ -6,6 +6,11 @@ variable "deployment_name" {
   type        = string
 }
 
+variable "project_number" {
+  description = "Number of the project that contains the Redis instance. The module uses it for the Memorystore service agent."
+  type        = string
+}
+
 variable "custom_labels" {
   type        = map(string)
   description = "Optional labels to apply to all resources that support labels."

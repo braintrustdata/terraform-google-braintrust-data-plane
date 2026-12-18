@@ -43,10 +43,10 @@ resource "google_container_node_pool" "this" {
   }
 
   dynamic "node_drain_config" {
-    for_each = var.respect_pdb_on_delete ? [true] : []
+    for_each = var.respect_pdb_on_delete || var.send_pdb_opt_out ? [var.respect_pdb_on_delete] : []
 
     content {
-      respect_pdb_during_node_pool_deletion = true
+      respect_pdb_during_node_pool_deletion = node_drain_config.value
     }
   }
 

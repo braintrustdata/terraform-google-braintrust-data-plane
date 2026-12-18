@@ -35,6 +35,28 @@ run "explicit_opt_out_omits_drain_configuration" {
   }
 }
 
+run "explicit_opt_out_sends_disabled_drain_configuration" {
+  command = plan
+
+  module {
+    source = "./modules/gke-node-pool"
+  }
+
+  variables {
+    respect_pdb_on_delete = false
+    send_pdb_opt_out      = true
+  }
+
+  assert {
+    condition = (
+      length(google_container_node_pool.this.node_drain_config) == 1 &&
+      google_container_node_pool.this.node_drain_config[0].respect_pdb_during_node_pool_deletion == false &&
+      google_container_node_pool.this.node_drain_config[0].pdb_timeout_duration == null
+    )
+    error_message = "The explicit opt-out must send a disabled drain configuration, so an existing pool also turns PDB protection off."
+  }
+}
+
 run "default_protection_omits_custom_timeouts" {
   command = plan
 

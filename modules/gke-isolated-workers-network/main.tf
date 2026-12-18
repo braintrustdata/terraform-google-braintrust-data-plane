@@ -250,6 +250,10 @@ resource "google_dns_managed_zone" "discovery" {
   dns_name   = "${trimsuffix(var.config.discovery.dns_name, ".")}."
   visibility = "private"
   labels     = local.labels
+  # External-dns in the worker cluster writes A and TXT records that Terraform
+  # does not manage. When the worker cluster is gone, nothing removes them, and
+  # GCP refuses to delete a zone that contains records.
+  force_destroy = true
   private_visibility_config {
     networks { network_url = var.network }
   }

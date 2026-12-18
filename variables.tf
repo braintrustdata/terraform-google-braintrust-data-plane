@@ -75,7 +75,7 @@ variable "vpc_name" {
 }
 
 variable "subnet_cidr_range" {
-  description = "CIDR range for the subnet to deploy resources to (when create_vpc is true)."
+  description = "CIDR range for the subnet to deploy resources to (when create_vpc is true). After the first apply, a change must expand the range: the new range must contain the current range."
   type        = string
   default     = "10.0.0.0/24"
 }
@@ -450,14 +450,14 @@ variable "gcs_storage_class" {
 }
 
 variable "gcs_force_destroy" {
-  description = "Whether to force destroy the GCS buckets."
+  description = "Whether to force destroy the GCS buckets, including the sandbox filesystems bucket. With true, Terraform deletes the objects of a bucket that it deletes. The deletion policy decides if Terraform deletes the bucket."
   type        = bool
   default     = false
 }
 
 variable "gcs_bucket_deletion_policy" {
   type        = string
-  description = "What Terraform does with the Brainstore, API, and access log buckets when they are destroyed. DELETE deletes each bucket. ABANDON removes each bucket from the Terraform state and leaves the bucket and its objects in the project. PREVENT makes the destroy fail. The default null sets no policy on the buckets, so a deletion_policy in the google provider block applies. Without a provider-level policy, the provider deletes each bucket."
+  description = "What Terraform does with the Brainstore, API, and access log buckets when they are destroyed. DELETE deletes each bucket. ABANDON removes each bucket from the Terraform state and leaves the bucket and its objects in the project. PREVENT makes the destroy fail. The default null sets no policy on these buckets, so a deletion_policy in the google provider block applies. Without a provider-level policy, the provider deletes each bucket. The sandbox filesystems bucket also uses a value that you set, but null keeps that bucket (ABANDON)."
   default     = null
   nullable    = true
 
@@ -713,18 +713,18 @@ variable "gke_deletion_protection" {
 
 variable "gke_maintenance_window" {
   type = object({
-    day        = number
+    day        = optional(number)
     start_time = string
   })
-  description = "Optional maintenance window settings for the GKE cluster."
+  description = "Maintenance window for the GKE cluster, in UTC. Without `day`, the window is daily at `start_time` and GKE selects its length. With `day` (1-7, Monday=1), the window is weekly on that day and lasts four hours from `start_time`."
   default = {
-    day        = 1       # default to Monday (1-7, Monday=1)
-    start_time = "08:00" # default to 8:00 AM UTC
+    start_time = "08:00"
   }
+  nullable = false
 
   validation {
-    condition     = var.gke_maintenance_window.day >= 1 && var.gke_maintenance_window.day <= 7
-    error_message = "`day` must be an integer between 1 and 7 (inclusive), where Monday=1."
+    condition     = var.gke_maintenance_window.day == null ? true : var.gke_maintenance_window.day >= 1 && var.gke_maintenance_window.day <= 7 && floor(var.gke_maintenance_window.day) == var.gke_maintenance_window.day
+    error_message = "`day` must be null or an integer between 1 and 7 (inclusive), where Monday=1."
   }
 
   validation {
@@ -864,6 +864,7 @@ variable "gke_isolated_workers" {
     deletion_protection    = optional(bool, true)
     release_channel        = optional(string, "REGULAR")
     maintenance_start_time = optional(string, "08:00")
+    respect_pdb_on_delete  = optional(bool, false)
 
     ingress_rules = optional(map(object({
       source_ranges = set(string)

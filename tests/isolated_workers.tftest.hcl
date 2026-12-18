@@ -542,6 +542,10 @@ run "discovery_uses_private_zone_and_worker_only_ingress" {
     )
     error_message = "Discovery requires private DNS and TCP 9400 from explicit runtime ranges to worker nodes only."
   }
+  assert {
+    condition     = google_dns_managed_zone.discovery[0].force_destroy
+    error_message = "A destroy must delete the discovery zone with the records that external-dns wrote."
+  }
 }
 
 run "discovery_rejects_public_runtime_ingress" {

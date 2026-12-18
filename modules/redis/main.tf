@@ -7,8 +7,6 @@ locals {
   })
 }
 
-data "google_project" "current" {}
-
 #----------------------------------------------------------------------------------------------
 # Redis instance
 #----------------------------------------------------------------------------------------------
@@ -34,7 +32,10 @@ resource "google_redis_instance" "braintrust" {
 # Redis KMS CMEK
 #----------------------------------------------------------------------------------------------
 locals {
-  redis_service_account_email = "service-${data.google_project.current.number}@cloud-redis.iam.gserviceaccount.com"
+  # The caller passes the project number. A data source here would wait for
+  # the module dependencies, so a pending VPC change made the member unknown
+  # and replaced this grant.
+  redis_service_account_email = "service-${var.project_number}@cloud-redis.iam.gserviceaccount.com"
 }
 
 resource "google_kms_crypto_key_iam_member" "redis_sa_cmek" {

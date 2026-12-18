@@ -42,9 +42,11 @@ resource "google_storage_bucket" "sandbox_filesystems" {
   storage_class               = "STANDARD"
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
-  force_destroy               = false
-  deletion_policy             = "ABANDON"
-  labels                      = local.common_labels
+  force_destroy               = var.gcs_force_destroy
+  # The shared bucket inputs apply, but a null policy keeps the bucket. The
+  # bucket holds sandbox checkpoints, and earlier versions always kept it.
+  deletion_policy = coalesce(var.gcs_bucket_deletion_policy, "ABANDON")
+  labels          = local.common_labels
 
   versioning {
     enabled = false

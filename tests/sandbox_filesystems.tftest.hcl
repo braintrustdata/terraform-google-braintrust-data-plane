@@ -63,10 +63,11 @@ run "workers_have_private_gc_managed_storage" {
       google_storage_bucket.sandbox_filesystems[0].soft_delete_policy[0].retention_duration_seconds == 0 &&
       length(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule) == 2 &&
       length(google_storage_bucket.sandbox_filesystems[0].retention_policy) == 0 &&
-      !google_storage_bucket.sandbox_filesystems[0].force_destroy &&
-      google_storage_bucket.sandbox_filesystems[0].deletion_policy == "ABANDON"
+      google_storage_bucket.sandbox_filesystems[0].force_destroy &&
+      google_storage_bucket.sandbox_filesystems[0].deletion_policy == "ABANDON" &&
+      output.data_bucket_deletion_policies.sandbox_filesystems == "ABANDON"
     )
-    error_message = "Checkpoint GC must own deletion independently of general storage settings, and Terraform must retain the bucket."
+    error_message = "Checkpoint GC must own object deletion independently of general lifecycle settings. Without a bucket deletion policy, Terraform must retain the bucket."
   }
   assert {
     condition = (
@@ -200,5 +201,39 @@ run "disabled_workers_have_no_checkpoint_grant" {
   assert {
     condition     = length(google_storage_bucket_iam_member.sandbox_filesystems_worker) == 0
     error_message = "Disabled workers must not receive checkpoint storage access."
+  }
+}
+
+run "explicit_bucket_deletion_policy_applies_to_checkpoint_storage" {
+  command = plan
+  module { source = "./modules/storage" }
+  variables {
+    sandbox_filesystems_enabled = true
+    gcs_kms_cmek_id             = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+    gcs_bucket_deletion_policy  = "DELETE"
+    gcs_force_destroy           = true
+  }
+  assert {
+    condition = (
+      google_storage_bucket.sandbox_filesystems[0].deletion_policy == "DELETE" &&
+      google_storage_bucket.sandbox_filesystems[0].force_destroy
+    )
+    error_message = "An explicit bucket deletion policy and force destroy must apply to the sandbox filesystems bucket."
+  }
+}
+
+run "default_checkpoint_storage_is_kept_without_force_destroy" {
+  command = plan
+  module { source = "./modules/storage" }
+  variables {
+    sandbox_filesystems_enabled = true
+    gcs_kms_cmek_id             = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+  }
+  assert {
+    condition = (
+      google_storage_bucket.sandbox_filesystems[0].deletion_policy == "ABANDON" &&
+      !google_storage_bucket.sandbox_filesystems[0].force_destroy
+    )
+    error_message = "Default inputs must keep the sandbox filesystems bucket unchanged for existing deployments."
   }
 }

@@ -6,6 +6,23 @@ locals {
     braintrustdeploymentname = var.deployment_name
   })
   cluster_name = coalesce(var.gke_cluster_name, "${var.deployment_name}-gke-${var.gke_cluster_mode}")
+
+  # A weekly window uses a GKE recurring window. GKE requires a window of at
+  # least four hours and 48 hours of availability in each 92-day period. Four
+  # hours each week gives at least 52 hours in 92 days. The first occurrence is
+  # on the selected weekday of the week of 2024-01-01, a Monday, so the start
+  # date and the RRULE agree. GKE evaluates the times and the RRULE in UTC.
+  maintenance_start_utc = var.gke_maintenance_window.day == null ? null : format(
+    "2024-01-%02dT%02d:%s:00Z",
+    var.gke_maintenance_window.day,
+    tonumber(split(":", var.gke_maintenance_window.start_time)[0]),
+    split(":", var.gke_maintenance_window.start_time)[1],
+  )
+  weekly_maintenance_window = var.gke_maintenance_window.day == null ? null : {
+    start_time = local.maintenance_start_utc
+    end_time   = timeadd(local.maintenance_start_utc, "4h")
+    recurrence = "FREQ=WEEKLY;BYDAY=${element(["MO", "TU", "WE", "TH", "FR", "SA", "SU"], var.gke_maintenance_window.day - 1)}"
+  }
 }
 
 #----------------------------------------------------------------------------------------------
@@ -124,8 +141,20 @@ resource "google_container_cluster" "braintrust" {
   }
 
   maintenance_policy {
-    daily_maintenance_window {
-      start_time = var.gke_maintenance_window.start_time
+    dynamic "daily_maintenance_window" {
+      for_each = local.weekly_maintenance_window == null ? [true] : []
+      content {
+        start_time = var.gke_maintenance_window.start_time
+      }
+    }
+
+    dynamic "recurring_window" {
+      for_each = local.weekly_maintenance_window == null ? [] : [local.weekly_maintenance_window]
+      content {
+        start_time = recurring_window.value.start_time
+        end_time   = recurring_window.value.end_time
+        recurrence = recurring_window.value.recurrence
+      }
     }
   }
 
