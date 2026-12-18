@@ -124,12 +124,29 @@ variable "total_max_node_count" {
     error_message = "`total_max_node_count` must equal or exceed `total_min_node_count`."
   }
 
+  # The effective zones come from the cluster and are unknown before the
+  # cluster exists. node_location_count is known at plan time, so the second
+  # term can fail the plan before Terraform creates anything.
   validation {
     condition = (
       ceil(var.total_min_node_count / length(coalesce(var.node_locations, var.cluster_node_locations))) *
       length(coalesce(var.node_locations, var.cluster_node_locations)) <= var.total_max_node_count
+      ) && (
+      var.node_location_count == null ? true :
+      ceil(var.total_min_node_count / var.node_location_count) * var.node_location_count <= var.total_max_node_count
     )
-    error_message = "`total_max_node_count` must equal or exceed the rounded initial capacity across all node zones."
+    error_message = "`total_max_node_count` must equal or exceed the rounded initial capacity across all node zones. The initial capacity is `total_min_node_count` divided by the zone count, rounded up, multiplied by the zone count."
+  }
+}
+
+variable "node_location_count" {
+  type        = number
+  description = "Optional number of node zones that the caller knows at plan time. The capacity check uses it when the zone list is not known yet. Set it only when it equals the effective zone count."
+  default     = null
+
+  validation {
+    condition     = var.node_location_count == null ? true : var.node_location_count >= 1 && floor(var.node_location_count) == var.node_location_count
+    error_message = "`node_location_count` must be null or a positive whole number."
   }
 }
 

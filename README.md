@@ -197,6 +197,9 @@ A writer budget of `minAvailable: 1` blocks voluntary eviction when only one wri
 
 For a resource replacement, Terraform creates the new pool before it deletes the old pool.
 Initial nodes per zone equal the total minimum divided by the effective zone count, rounded up.
+`total_max_node_count` must equal or exceed the initial nodes per zone multiplied by the zone count.
+If a pool sets no `node_locations`, the plan uses three zones for this check. GKE uses three zones for a regional cluster that sets no node locations.
+With this count, the check runs at plan time, also before the cluster exists.
 The default Brainstore minimum creates two nodes in each of three zones.
 The module rejects a maximum below the rounded initial capacity.
 Later autoscaler minimum changes do not replace the pool.
