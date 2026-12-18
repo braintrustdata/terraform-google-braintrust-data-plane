@@ -171,9 +171,11 @@ Changing zones can add or remove nodes.
 `respect_pdb_on_delete` controls PodDisruptionBudget protection when GKE deletes
 the `services` and `isolated-workers` pools. The default is `false`. Terraform deletes
 a pool when isolated workers are turned off, when the deployment is destroyed, or when
-a change replaces the pool. A change to the machine type, the disks, or another
-immutable node setting replaces the pool. Stop new allocations and drain active
-sandboxes before any of these changes.
+a change replaces the pool. A machine type change replaces the pool. Stop new
+allocations and drain active sandboxes before any of these changes.
+A boot disk type or size change does not replace the pool. GKE recreates the
+nodes with the node upgrade strategy, and node recreation destroys sandbox state.
+Drain active sandboxes before a boot disk change too.
 With `true`, a worker PodDisruptionBudget with `maxUnavailable: 0` blocks the node
 drain, and GKE forces the pool deletion only after one hour.
 The module sends the value to existing pools as an in-place update.
