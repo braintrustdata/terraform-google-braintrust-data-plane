@@ -33,7 +33,8 @@ resource "google_project_iam_member" "loop_installer" {
 resource "google_secret_manager_secret_iam_member" "loop_installer_license" {
   for_each = local.license_secret_projects
 
-  project   = each.value
+  # The project comes from the secret path, like the deployment grant.
+  project   = split("/", each.key)[1]
   secret_id = each.key
   role      = google_project_iam_custom_role.license[each.value].name
   member    = "serviceAccount:${google_service_account.bootstrap["installer"].email}"

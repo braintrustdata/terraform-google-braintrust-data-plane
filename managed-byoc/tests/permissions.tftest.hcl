@@ -369,6 +369,9 @@ run "exact_license_grants" {
       alltrue([for ref, grant in google_secret_manager_secret_iam_member.license :
         grant.secret_id == ref && grant.member == "serviceAccount:deployment@customer-project.iam.gserviceaccount.com"
       ]) &&
+      google_secret_manager_secret_iam_member.license["projects/123456789012/secrets/second-license"].project == "123456789012" &&
+      google_secret_manager_secret_iam_member.license["projects/customer-project/secrets/brainstore-license-key"].project == "customer-project" &&
+      google_secret_manager_secret_iam_member.loop_installer_license["projects/123456789012/secrets/second-license"].project == "123456789012" &&
       !strcontains(google_project_iam_member.deployment["iam_secrets"].condition[0].expression, "brainstore-license-key") &&
       toset(keys(google_secret_manager_secret_iam_member.loop_installer_license)) == toset(keys(google_secret_manager_secret_iam_member.license)) &&
       alltrue([for ref, grant in google_secret_manager_secret_iam_member.loop_installer_license :
@@ -376,7 +379,7 @@ run "exact_license_grants" {
         grant.member == "serviceAccount:installer@customer-project.iam.gserviceaccount.com"
       ])
     )
-    error_message = "License grants must be read-only on exact references, for the deployer and the Loop installer account."
+    error_message = "License grants must be read-only on exact references, for the deployer and the Loop installer account. Each grant must use the project from its secret path, because the provider reads the project from that path."
   }
 }
 
