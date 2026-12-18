@@ -450,3 +450,70 @@ run "long_deployment_name_matches_shortened_names" {
     error_message = "Each deployer condition must stay within the IAM limit of 12 logical operators."
   }
 }
+
+run "license_prefix_off_by_default" {
+  command = plan
+  assert {
+    condition = (
+      length(google_project_iam_member.license_prefix) == 0 &&
+      length(google_project_iam_member.loop_installer_license_prefix) == 0 &&
+      output.bootstrap.license_secret_prefix == ""
+    )
+    error_message = "Without license_secret_prefix, the bootstrap must make no prefix license grant."
+  }
+}
+
+run "license_prefix_grants" {
+  command = plan
+  variables { license_secret_prefix = "braintrust-license-" }
+  assert {
+    condition = (
+      toset(keys(google_project_iam_custom_role.license)) == toset(["customer-project"]) &&
+      google_project_iam_member.license_prefix[0].member == "serviceAccount:deployment@customer-project.iam.gserviceaccount.com" &&
+      google_project_iam_member.loop_installer_license_prefix[0].member == "serviceAccount:installer@customer-project.iam.gserviceaccount.com" &&
+      google_project_iam_member.license_prefix[0].role == google_project_iam_custom_role.license["customer-project"].name &&
+      google_project_iam_member.loop_installer_license_prefix[0].role == google_project_iam_custom_role.license["customer-project"].name &&
+      google_project_iam_member.license_prefix[0].condition[0].title == "bt_license_prefix" &&
+      google_project_iam_member.loop_installer_license_prefix[0].condition[0].title == "bt_license_prefix" &&
+      google_project_iam_member.license_prefix[0].condition[0].expression == google_project_iam_member.loop_installer_license_prefix[0].condition[0].expression &&
+      google_project_iam_member.license_prefix[0].condition[0].expression == join(" || ", [
+        "(resource.type == 'secretmanager.googleapis.com/Secret' && resource.name.startsWith('projects/123456789012/secrets/braintrust-license-') && !(resource.name.endsWith('-postgres-password') || resource.name.endsWith('-tls-seed') || resource.name.endsWith('-server-tls') || resource.name.endsWith('-client-tls')))",
+        "(resource.type == 'secretmanager.googleapis.com/SecretVersion' && resource.name.startsWith('projects/123456789012/secrets/braintrust-license-') && !(resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-postgres-password') || resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-tls-seed') || resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-server-tls') || resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-client-tls')))",
+      ]) &&
+      length(google_secret_manager_secret_iam_member.license) == 0 &&
+      output.bootstrap.license_secret_prefix == "braintrust-license-"
+    )
+    error_message = "The prefix grant must give Deployment and the Loop installer the license role on secrets under the prefix, in the project number form, without module-owned secrets."
+  }
+}
+
+run "license_prefix_with_exact_secrets" {
+  command = plan
+  variables {
+    license_secret_prefix = "braintrust-license-"
+    license_secrets       = ["projects/other-project/secrets/shared-license", "projects/123456789012/secrets/brainstore-license-key"]
+  }
+  assert {
+    condition = (
+      toset(keys(google_project_iam_custom_role.license)) == toset(["customer-project", "other-project"]) &&
+      length(google_secret_manager_secret_iam_member.license) == 2 &&
+      length(google_secret_manager_secret_iam_member.loop_installer_license) == 2 &&
+      length(google_project_iam_member.license_prefix) == 1 &&
+      length(google_project_iam_member.loop_installer_license_prefix) == 1 &&
+      output.bootstrap.license_secrets == tolist(["projects/123456789012/secrets/brainstore-license-key", "projects/other-project/secrets/shared-license"])
+    )
+    error_message = "The exact license list and the prefix grant must work together."
+  }
+}
+
+run "reject_license_prefix_with_slash" {
+  command = plan
+  variables { license_secret_prefix = "projects/123456789012/secrets/license-" }
+  expect_failures = [var.license_secret_prefix]
+}
+
+run "reject_license_prefix_too_long" {
+  command = plan
+  variables { license_secret_prefix = "a${join("", [for i in range(200) : "b"])}" }
+  expect_failures = [var.license_secret_prefix]
+}

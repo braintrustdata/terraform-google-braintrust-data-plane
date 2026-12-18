@@ -39,3 +39,17 @@ resource "google_secret_manager_secret_iam_member" "loop_installer_license" {
   role      = google_project_iam_custom_role.license[each.value].name
   member    = "serviceAccount:${google_service_account.bootstrap["installer"].email}"
 }
+
+# The installer also reads the per-deployment license secrets under license_secret_prefix.
+resource "google_project_iam_member" "loop_installer_license_prefix" {
+  count = local.license_prefix_enabled ? 1 : 0
+
+  project = data.google_project.customer.project_id
+  role    = google_project_iam_custom_role.license[var.project_id].name
+  member  = "serviceAccount:${google_service_account.bootstrap["installer"].email}"
+
+  condition {
+    title      = "bt_license_prefix"
+    expression = local.license_prefix_condition
+  }
+}

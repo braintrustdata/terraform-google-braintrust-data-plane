@@ -280,6 +280,18 @@ variable "license_secrets" {
   }
 }
 
+variable "license_secret_prefix" {
+  description = "Secret ID prefix for per-deployment license secrets in the bootstrap project. Deployment and the Loop installer get read access on each secret whose ID starts with the prefix. Empty turns the prefix grant off."
+  type        = string
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition     = var.license_secret_prefix == "" || can(regex("^[A-Za-z0-9_-]{1,200}$", var.license_secret_prefix))
+    error_message = "The license secret prefix must be 1 to 200 letters, digits, underscores, or hyphens."
+  }
+}
+
 variable "remove_default_compute_editor" {
   description = "Remove roles/editor from the default Compute Engine service account. Set to false if the organization already prevents this grant or another tool manages it."
   type        = bool

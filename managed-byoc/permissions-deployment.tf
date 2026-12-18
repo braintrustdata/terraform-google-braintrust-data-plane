@@ -174,6 +174,19 @@ locals {
       split("/", secret)[1] == var.project_number ? var.project_id : split("/", secret)[1]
     ) if can(regex(local.license_secret_pattern, secret))
   }
+
+  # Per-deployment license secrets: one project grant for each secret ID under the prefix.
+  # Module-owned secrets (the Postgres password and the Loop TLS secrets) stay out, even if a
+  # deployment name starts with the prefix. Version resources use the secret ID from their path.
+  license_prefix_enabled = var.license_secret_prefix != ""
+  license_prefix_path    = "projects/${var.project_number}/secrets/${var.license_secret_prefix}"
+  license_owned_suffixes = concat(["-postgres-password"], local.loop_secret_suffixes)
+  license_version_secret = "resource.name.extract('projects/${var.project_number}/secrets/{secret}/versions/')"
+  license_prefix_condition = join(" || ", [
+    "(resource.type == 'secretmanager.googleapis.com/Secret' && resource.name.startsWith('${local.license_prefix_path}') && !(${join(" || ", [for suffix in local.license_owned_suffixes : "resource.name.endsWith('${suffix}')"])}))",
+    "(resource.type == 'secretmanager.googleapis.com/SecretVersion' && resource.name.startsWith('${local.license_prefix_path}') && !(${join(" || ", [for suffix in local.license_owned_suffixes : "${local.license_version_secret}.endsWith('${suffix}')"])}))",
+  ])
+  license_role_projects = toset(concat(values(local.license_secret_projects), local.license_prefix_enabled ? [var.project_id] : []))
 }
 
 resource "google_project_iam_custom_role" "deployment" {
@@ -221,12 +234,12 @@ resource "google_project_iam_custom_role" "worker_dns" {
 }
 
 resource "google_project_iam_custom_role" "license" {
-  for_each = toset(values(local.license_secret_projects))
+  for_each = local.license_role_projects
 
   project     = each.value
   role_id     = "bt_${local.suffix}_license"
   title       = "Braintrust license reads"
-  description = "Read metadata, policy, and existing version payloads on exact license secrets."
+  description = "Read metadata, policy, and existing version payloads on license secrets."
   permissions = local.bootstrap_role_definitions.license.permissions
   depends_on  = [google_project_service.required]
 }
@@ -242,6 +255,20 @@ resource "google_secret_manager_secret_iam_member" "license" {
   secret_id = each.key
   role      = google_project_iam_custom_role.license[each.value].name
   member    = "serviceAccount:${google_service_account.bootstrap["deployment"].email}"
+}
+
+# Read access on each license secret under license_secret_prefix in the bootstrap project.
+resource "google_project_iam_member" "license_prefix" {
+  count = local.license_prefix_enabled ? 1 : 0
+
+  project = data.google_project.customer.project_id
+  role    = google_project_iam_custom_role.license[var.project_id].name
+  member  = "serviceAccount:${google_service_account.bootstrap["deployment"].email}"
+
+  condition {
+    title      = "bt_license_prefix"
+    expression = local.license_prefix_condition
+  }
 }
 
 resource "google_service_account_iam_member" "deployment_bridge" {

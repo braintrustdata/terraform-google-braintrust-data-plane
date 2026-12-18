@@ -116,6 +116,13 @@ variable "license_secrets" {
   nullable    = false
 }
 
+variable "license_secret_prefix" {
+  description = "Secret ID prefix for per-deployment license secrets in this project. Empty turns the prefix grant off."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
 variable "braintrust_bridge_service_account" {
   description = "Exact bootstrap-specific Braintrust bridge account from the Braintrust tfvars file."
   type        = string

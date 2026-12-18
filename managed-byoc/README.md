@@ -40,10 +40,31 @@ With this bootstrap, set these data plane inputs:
 | `loop_runtime_options.installer_service_account_email` | `bootstrap.loop_installer_service_account` from the bootstrap output | The Loop installer Kubernetes Job runs as this account through Workload Identity. The module then creates no installer account and no `roles/container.admin` grant. The deployer can grant `workloadIdentityUser` on this account only, so keep `grant_installer_workload_identity` at its default, `true`. |
 | `manage_isolated_worker_firewall_role` | `false` | The deployment account cannot create custom roles. The bootstrap grants the same firewall permissions in its `firewall` role. |
 | `isolated_worker_dns_roles` | `bootstrap.isolated_worker_dns_roles` from the bootstrap output | The bootstrap defines the two DNS roles. Without this input, the module looks for older role names, or uses broader predefined roles. |
-| `loop_runtime_options.grant_license_access` | `false` | The bootstrap grants license read access on the exact `license_secrets`. The deployment account cannot grant `secretAccessor` on the project. |
+| `loop_runtime_options.grant_license_access` | `false` | The bootstrap grants license read access on the exact `license_secrets` and on the secrets under `license_secret_prefix`. The deployment account cannot grant `secretAccessor` on the project. |
 
-Include the Brainstore license secret in `license_secrets`.
+Include the Brainstore license secret in `license_secrets`, or create it under `license_secret_prefix`.
+See [License secrets](#license-secrets).
 The data plane caller also passes the `kubernetes.isolated_workers` provider for the installer Job. See the data plane `ISOLATED_WORKERS.md`.
+
+## License secrets
+
+Each data plane reads its Brainstore license from a Secret Manager secret. The bootstrap grants read access in one of two ways. You can use both.
+
+| Input | Grant | Use |
+| --- | --- | --- |
+| `license_secrets` | One grant on each exact secret. The secret can be in another project. | A few long-lived licenses. A new license needs a change of this input and a new apply of the bootstrap. |
+| `license_secret_prefix` | One project grant, with the condition `bt_license_prefix`, on each secret in the bootstrap project whose ID starts with the prefix. | One license for each deployment. A new deployment needs only a new secret under the prefix. The bootstrap does not change. |
+
+Use a prefix that no other secret in the project uses, for example `braintrust-license-`.
+The condition keeps out the secrets that the data plane module owns: the IDs that end with `-postgres-password`, `-tls-seed`, `-server-tls`, or `-client-tls`.
+The Deployment account and the Loop installer account get the same read access: secret metadata, the secret policy, and the version payloads.
+The grant uses the project number form of the secret name, because Secret Manager evaluates conditions with that form.
+
+To add a license for a new deployment:
+
+1. Create the secret `<prefix><deployment>` in the bootstrap project, for example `braintrust-license-acme`.
+2. Add the license key as the first version.
+3. Give the secret ID to the deployment as its license secret name.
 
 ## Resources and access
 
@@ -110,6 +131,7 @@ A commit without the file implements contract 1.
 | --- | --- |
 | 1 | Initial v2 bootstrap. |
 | 2 | Adds the Loop installer account, `data/permissions/loop-installer.json`, and the `loop_installer_service_account` output. Deployment can grant only Workload Identity on the installer account. It has no IAM `actAs` on any bootstrap account, but it can use the installer account through Workload Identity. |
+| 3 | Adds the `license_secret_prefix` input and output, and the conditional project grants `bt_license_prefix` for Deployment and the Loop installer. |
 
 ## Procedure for the retention handoff
 

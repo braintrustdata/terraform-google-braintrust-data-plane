@@ -16,6 +16,10 @@ class BaselineTests(unittest.TestCase):
         for name, entry in source["files"].items():
             self.assertEqual(hashlib.sha256((directory / name).read_bytes()).hexdigest(), entry["sha256"], name)
 
+    def test_contract_version(self):
+        contract = json.loads((ROOT / "data" / "contract.json").read_text())
+        self.assertEqual(contract, {"contract": 3})
+
     def test_customer_root_forwards_all_inputs(self):
         repository = ROOT.parent
         example = ROOT / "examples/customer"

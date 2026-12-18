@@ -48,6 +48,8 @@ module "bootstrap" {
   state_storage       = var.state_storage
   evidence_storage    = var.evidence_storage
   license_secrets     = var.license_secrets
+
+  license_secret_prefix = var.license_secret_prefix
 }
 
 output "bootstrap" {
