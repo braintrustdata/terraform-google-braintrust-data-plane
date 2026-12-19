@@ -51,3 +51,9 @@ variable "options" {
     error_message = "Worker Helm values must be valid YAML."
   }
 }
+
+variable "drain_on_destroy" {
+  type        = bool
+  default     = false
+  description = "Drain and uninstall Sandbox Service before removing the bootstrap job."
+}

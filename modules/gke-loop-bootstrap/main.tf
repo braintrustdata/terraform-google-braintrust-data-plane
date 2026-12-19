@@ -98,6 +98,21 @@ resource "terraform_data" "execution" {
   triggers_replace = local.revision
 }
 
+# Destroy this resource before removing any of the worker dependencies.
+# Its input can change without requesting a drain during ordinary updates.
+resource "terraform_data" "drain_loop_workers" {
+  count = var.drain_on_destroy ? 1 : 0
+  input = google_cloud_run_v2_job.install.id
+
+  provisioner "local-exec" {
+    when = destroy
+    environment = {
+      LOOP_INSTALLER_JOB = self.input
+    }
+    command = "gcloud run jobs execute \"$LOOP_INSTALLER_JOB\" --update-env-vars=LOOP_BOOTSTRAP_DRAIN=1 --wait --quiet"
+  }
+}
+
 resource "google_cloud_run_v2_job" "install" {
   project             = data.google_project.current.project_id
   name                = "${local.name}-setup"
