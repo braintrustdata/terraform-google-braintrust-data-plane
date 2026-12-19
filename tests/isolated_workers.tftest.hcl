@@ -53,7 +53,7 @@ run "disabled_by_default" {
     error_message = "Disabled workers must not provision checkpoint storage."
   }
   assert {
-    condition     = output.loop_runtime == null && output.loop_runtime_service_account == null && output.loop_runtime_ca_key_id == null && module.kms.loop_runtime_ca_key_id == null && output.gke_isolated_workers == null && output.gke_cluster_mode == "autopilot" && length(module.gke_isolated_services_pool) == 0 && length(module.gke_isolated_workers_cluster) == 0
+    condition     = output.loop_runtime == null && output.loop_runtime_service_account == null && output.loop_runtime_ca_key_id == null && module.kms[0].loop_runtime_ca_key_id == null && output.gke_isolated_workers == null && output.gke_cluster_mode == "autopilot" && length(module.gke_isolated_services_pool) == 0 && length(module.gke_isolated_workers_cluster) == 0
     error_message = "Existing deployments must create no isolated worker infrastructure."
   }
 }
@@ -62,7 +62,7 @@ run "ca_key_requires_loop_runtime" {
   command = plan
   variables { enable_loop_runtime_ca_key = true }
   assert {
-    condition     = module.kms.loop_runtime_ca_key_id == null && output.loop_runtime_ca_key_id == null
+    condition     = module.kms[0].loop_runtime_ca_key_id == null && output.loop_runtime_ca_key_id == null
     error_message = "The sandbox CA key must not be created while Loop Runtime is disabled."
   }
 }
@@ -136,7 +136,7 @@ run "autopilot_plus_workers" {
     }
   }
   assert {
-    condition     = output.gke_isolated_workers.kms_key_id == module.kms.kms_key_id
+    condition     = output.gke_isolated_workers.kms_key_id == local.gke_kms_key_id
     error_message = "The isolated cluster must use the deployment key."
   }
   assert {
@@ -697,7 +697,7 @@ run "loop_flag_provisions_its_dependencies" {
   assert {
     condition = (
       output.loop_runtime_ca_key_id != null &&
-      output.loop_runtime_ca_key_id == module.kms.loop_runtime_ca_key_id &&
+      output.loop_runtime_ca_key_id == module.kms[0].loop_runtime_ca_key_id &&
       output.loop_runtime_ca_key_id != module.kms.kms_key_id
     )
     error_message = "Loop Runtime must receive a wrapping key distinct from the deployment infrastructure key."
