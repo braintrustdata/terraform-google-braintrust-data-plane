@@ -56,6 +56,10 @@ override does not change that chart. Defaults in `VERSIONS.json` are updated wit
 data-plane releases, not automatically with every primary chart release.
 `brainstore_license_secret_name` defaults to `brainstore-license-key`; set it to an
 empty string to omit worker telemetry license lookup.
+To rotate the license, set `loop_runtime_options.brainstore_license_secret_version`
+to the new Secret Manager version and apply. The installer reads that version
+inside Cloud Run and rolls workers through their existing drain path when the
+license changes. The default `latest` is read whenever the installer runs.
 
 ### Retrying a failed install
 

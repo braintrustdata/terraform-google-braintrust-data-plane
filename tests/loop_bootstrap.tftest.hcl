@@ -218,3 +218,13 @@ run "explicit_retry_executes_the_same_configuration_again" {
     error_message = "Replacing only the execution trigger must retry the same worker configuration with a new token."
   }
 }
+
+run "license_version_changes_installer_revision" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { brainstore_license_secret_version = "2" } }
+  assert {
+    condition     = local.config.license_version == "2" && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision
+    error_message = "An explicit license version must be passed by reference and trigger the worker installer."
+  }
+}

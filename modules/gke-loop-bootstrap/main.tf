@@ -23,6 +23,7 @@ locals {
     replicas         = var.options.worker_replicas
     overrides        = jsondecode(var.options.worker_helm_values == "" ? "{}" : jsonencode(yamldecode(var.options.worker_helm_values)))
     license_secret   = var.options.brainstore_license_secret_name
+    license_version  = var.options.brainstore_license_secret_version
     telemetry        = var.options.control_plane_telemetry
     secrets          = { for kind, secret in google_secret_manager_secret.tls : kind => secret.id }
     helm_url         = local.versions.helm_url
