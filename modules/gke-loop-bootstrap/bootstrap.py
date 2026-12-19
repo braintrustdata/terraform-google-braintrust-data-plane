@@ -149,11 +149,20 @@ def kube_upsert(api, endpoint, namespace, name, data):
 def worker_values(config, bundles, licensed):
     revision = hashlib.sha256((bundles["server"]["cert"] + bundles["client"]["cert"]).encode()).hexdigest()
     values = {
-        "hostname": config["hostname"], "image": "public.ecr.aws/braintrust/sandbox-service:" + config["services_version"],
+        "hostname": config["hostname"], "image": config["worker_image"],
         "replicas": config["replicas"], "gitResources": True, "nodePrep": {"enabled": True}, "tlsRevision": revision,
         "externalDns": {"enabled": True, "provider": "google", "extraArgs": config["dns_args"]},
         "filesystemRetention": True, "checkpointStore": config["checkpoint_store"],
     }
+    if config["sandbox_image"] and "prewarmTemplates" not in config["overrides"]:
+        values["prewarmTemplates"] = [{
+            "image": config["sandbox_image"],
+            "resources": {"vcpu_count": 1, "memory_mib": 2048},
+            "mounts": [],
+            "durable_file_systems": [],
+            "policy": {"networking": {"type": "disabled"}, "credentials": []},
+            "default_workdir": "/home/exo/workspace",
+        }]
     if licensed:
         managed = ("BRAINSTORE_LICENSE_KEY", "BRAINSTORE_CONTROL_PLANE_TELEMETRY", "BRAINTRUST_ENV")
         values["env"] = [item for item in config["overrides"].get("env") or [] if item["name"] not in managed] + [

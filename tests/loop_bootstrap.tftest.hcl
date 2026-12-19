@@ -10,6 +10,7 @@ mock_provider "http" {
     }
   }
 }
+
 override_resource {
   target = google_secret_manager_secret.tls["client"]
   values = { id = "projects/test-project/secrets/runtime-client-tls" }
@@ -43,7 +44,12 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       length(google_secret_manager_secret.tls) == 3 &&
       output.client_tls_secret == "projects/test-project/secrets/runtime-client-tls/versions/latest" &&
       !issensitive(output.client_tls_secret) &&
-      output.services_version == jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).services_version &&
+      output.services_version == "v2.29.0" &&
+      output.loop_runtime.helm_chart_version == "7.8.0" &&
+      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0" &&
+      local.config.chart_sha256 == "df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03" &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image == local.config.sandbox_image &&
+      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6" &&
       startswith(google_cloud_run_v2_job.install.run_execution_token, "r") &&
       length(google_service_account.installer) == 1 &&
       google_cloud_run_v2_job.install.template[0].template[0].service_account == google_service_account.installer[0].email
@@ -111,8 +117,12 @@ run "worker_changes_rerun_the_job_and_allow_draining_to_zero" {
     }
   }
   assert {
-    condition     = local.config.replicas == 0 && local.config.services_version == "custom-build" && local.config.overrides.env[0].value == "keep" && length(google_project_iam_member.license) == 0 && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision && output.loop_runtime.services_version_pinned
+    condition     = local.config.replicas == 0 && local.config.services_version == "custom-build" && local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:custom-build" && local.config.sandbox_image == null && local.config.overrides.env[0].value == "keep" && length(google_project_iam_member.license) == 0 && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision && output.loop_runtime.services_version_pinned
     error_message = "Worker changes must trigger a new execution while preserving drain-to-zero and custom settings."
+  }
+  assert {
+    condition     = !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image)
+    error_message = "A custom services build must preserve the caller's guest image selection."
   }
 }
 run "worker_capacity_changes_do_not_restart_the_primary_runtime" {
@@ -217,4 +227,63 @@ run "explicit_retry_executes_the_same_configuration_again" {
     )
     error_message = "Replacing only the execution trigger must retry the same worker configuration with a new token."
   }
+}
+
+
+run "uses_worker_bundle_from_the_requested_ecr_chart" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { helm_chart_version = "7.7.0-rc.1" } }
+  override_data {
+    target = data.http.registry_token[0]
+    values = { status_code = 200, response_body = "{\"token\":\"public-token\"}" }
+  }
+  override_data {
+    target = data.http.chart_manifest[0]
+    values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:b553e145c9faf981663d207b36e9d55c1abb3426c9e92fbbcf9dd2dc29a2fec7\"}}" }
+  }
+  override_data {
+    target = data.http.chart_config[0]
+    values = { status_code = 200, response_body = "{\"version\":\"7.7.0-rc.1\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.27.0-rc.1\\\",\\\"worker_chart_url\\\":\\\"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8/sandbox-service-0.1.0.tgz\\\",\\\"worker_chart_sha256\\\":\\\"42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:071b960aaf256bda53370c4757f3010fbebb0f19\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:1398b0f9bcbc4bfa5bdb07c8f34c1e652c968e498e8b18570e6d3604a52ea0ca\\\",\\\"runtime_tag\\\":\\\"v2.27.0-rc.1\\\",\\\"worker_node_recovery\\\":true}\"}}" }
+  }
+  assert {
+    condition = (
+      endswith(data.http.chart_manifest[0].url, "/manifests/7.7.0-rc.1") &&
+      local.config.chart_sha256 == "42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8" &&
+      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:071b960aaf256bda53370c4757f3010fbebb0f19" &&
+      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:1398b0f9bcbc4bfa5bdb07c8f34c1e652c968e498e8b18570e6d3604a52ea0ca" &&
+      output.loop_runtime.helm_chart_version == "7.7.0-rc.1" &&
+      yamldecode(output.helm_values_yaml).loopRuntime.image.tag == "v2.27.0-rc.1"
+    )
+    error_message = "The ECR chart must select the worker artifacts and runtime tag."
+  }
+}
+
+run "explicit_legacy_services_override_selects_its_own_bundle" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { services_version = "2.25.0" } }
+  assert {
+    condition     = length(data.http.chart_manifest) == 0 && local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:0b67163ec8aaa7edb8c1ae8552aa08bceb8ab4b0"
+    error_message = "Existing release overrides keep their bundled artifacts without a metadata lookup."
+  }
+}
+
+run "rejects_a_chart_missing_worker_artifacts" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { helm_chart_version = "7.9.0" } }
+  override_data {
+    target = data.http.registry_token[0]
+    values = { status_code = 200, response_body = "{\"token\":\"public-token\"}" }
+  }
+  override_data {
+    target = data.http.chart_manifest[0]
+    values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:9c466bcaa4193b08c63da620835b0a89c75a74a00d8619ea4731bea406cb10b4\"}}" }
+  }
+  override_data {
+    target = data.http.chart_config[0]
+    values = { status_code = 200, response_body = "{\"version\":\"7.9.0\"}" }
+  }
+  expect_failures = [terraform_data.execution]
 }
