@@ -110,6 +110,12 @@ variable "postgres_enable_seqscan" {
   default     = false
 }
 
+variable "postgres_max_wal_size" {
+  type        = number
+  description = "Cloud SQL max_wal_size flag, in MB. Null leaves the flag unset and keeps the Cloud SQL default."
+  default     = null
+}
+
 variable "postgres_backup_start_time" {
   type        = string
   description = "HH:MM time format indicating when daily automatic backups of Cloud SQL for PostgreSQL should run. Defaults to 12 AM (midnight) UTC."
@@ -177,4 +183,10 @@ variable "postgres_insights_config" {
 variable "postgres_kms_cmek_id" {
   type        = string
   description = "ID of Cloud KMS customer managed encryption key (CMEK) to use for Cloud SQL for PostgreSQL database instance. If this is not provided, the database will be encrypted with a Google-managed key."
+}
+
+variable "manage_postgres_kms_cmek_iam" {
+  type        = bool
+  description = "Whether this module manages the Cloud SQL service identity's access to postgres_kms_cmek_id. Set false when the caller owns IAM for an externally managed key."
+  default     = true
 }

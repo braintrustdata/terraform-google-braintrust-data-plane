@@ -32,6 +32,12 @@ variable "redis_kms_cmek_id" {
   description = "ID of Cloud KMS customer managed encryption key (CMEK) to use for Braintrust Redis instance."
 }
 
+variable "manage_redis_kms_cmek_iam" {
+  type        = bool
+  description = "Whether this module manages the Memorystore service identity's access to redis_kms_cmek_id. Set false when the caller owns IAM for an externally managed key."
+  default     = true
+}
+
 variable "redis_network" {
   type        = string
   description = "Name of the VPC network to connect to the Redis instance."
