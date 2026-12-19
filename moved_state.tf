@@ -32,3 +32,7 @@ moved {
   from = module.kms.google_kms_crypto_key_iam_member.gke_compute_cmek[0]
   to   = module.kms[0].google_kms_crypto_key_iam_member.gke_compute_cmek[0]
 }
+moved {
+  from = module.gke_loop_bootstrap[0].google_project_iam_member.worker_node_reader[0]
+  to   = module.gke-iam.google_project_iam_member.worker_node_reader[0]
+}

@@ -38,6 +38,7 @@ variable "options" {
     services_version               = optional(string)
     worker_replicas                = optional(number, 1)
     worker_helm_values             = optional(string, "")
+    worker_node_recovery           = optional(bool, false)
     brainstore_license_secret_name = optional(string, "brainstore-license-key")
     control_plane_telemetry        = optional(string, "status,metrics,usage")
   })

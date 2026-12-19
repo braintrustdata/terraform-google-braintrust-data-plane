@@ -89,6 +89,19 @@ run "custom_kubernetes_identity" {
   }
 }
 
+run "worker_recovery_grants_access_to_the_runtime_identity" {
+  command = apply
+  module { source = "./modules/gke-iam" }
+  variables { worker_node_recovery = true }
+  assert {
+    condition = (
+      google_project_iam_member.worker_node_reader[0].role == "roles/container.clusterViewer" &&
+      google_project_iam_member.worker_node_reader[0].member == "serviceAccount:${output.loop_runtime_service_account}"
+    )
+    error_message = "Worker recovery must grant project-level GKE access to the Loop runtime identity."
+  }
+}
+
 run "disabled_creates_no_loop_identity_or_grants" {
   command = plan
   module { source = "./modules/gke-iam" }

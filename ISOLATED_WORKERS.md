@@ -67,6 +67,12 @@ guest settings. `worker_replicas` and `worker_helm_values` continue to configure
 the workers. Set `brainstore_license_secret_name` to an empty string to omit
 worker telemetry license lookup.
 
+For a compatible services release and primary Helm chart, set
+`loop_runtime_options.worker_node_recovery = true` to let Loop retire placements
+after the worker Node is deleted. Terraform grants the runtime identity
+`roles/container.clusterViewer` at project scope for the GKE DNS endpoint.
+The worker chart grants Kubernetes RBAC to get Nodes in the worker cluster.
+
 ### Retrying a failed install
 
 A failed installer execution blocks ready outputs, even if Cloud Run accepted
