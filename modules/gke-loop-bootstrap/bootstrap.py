@@ -231,6 +231,7 @@ def drain(api, config, directory):
     controller_url = f"{endpoint}/apis/apps/v1/namespaces/{namespace}/deployments/sandbox-worker-controller"
     controller = None if status.returncode else api.request(controller_url, missing=True)
     uninstall_flags = []
+    restore_args = None
     if controller is None:
         workload = api.request(worker_url, missing=True)
         if workload is not None and (status.returncode or workload["spec"].get("replicas") != 0):
@@ -252,23 +253,27 @@ def drain(api, config, directory):
         if args != zero:
             # Keep the configuration revision so the pre-delete hook checks this drain.
             set_controller_args(api, controller_url, controller, zero)
-        print("Draining Loop workers", flush=True)
-        try:
+            restore_args = args
+
+    try:
+        if controller is not None:
+            print("Draining Loop workers", flush=True)
             wait_for_workers(api, {**config, "replicas": 0}, time.monotonic() + 2400)
-        except (OSError, RuntimeError):
-            if args != zero:
-                try:
-                    current = api.request(controller_url, missing=True)
-                    if current is not None and controller_args(current) == zero:
-                        set_controller_args(api, controller_url, current, args)
-                except (OSError, RuntimeError):
-                    print("Could not restore worker capacity; rerun the installer to keep Loop enabled", flush=True)
-            raise
-    result = subprocess.run([str(helm), "uninstall", "sandbox-service", "--namespace", namespace,
-                             "--wait", "--timeout", "120s", *uninstall_flags],
-                            env=env, capture_output=True, timeout=150)
-    if result.returncode:
-        raise RuntimeError("Sandbox Service uninstall failed; inspect the sandbox-check-drained hook and retry")
+        result = subprocess.run([str(helm), "uninstall", "sandbox-service", "--namespace", namespace,
+                                 "--wait", "--timeout", "120s", *uninstall_flags],
+                                env=env, capture_output=True, text=True, timeout=150)
+        if result.returncode:
+            reason = (result.stderr or "").strip()
+            raise RuntimeError(f"Sandbox Service uninstall failed: {reason or 'inspect the sandbox-check-drained hook and retry'}")
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        if restore_args is not None:
+            try:
+                current = api.request(controller_url, missing=True)
+                if current is not None and controller_args(current) == zero:
+                    set_controller_args(api, controller_url, current, restore_args)
+            except (OSError, RuntimeError):
+                print("Could not restore worker capacity; rerun the installer to keep Loop enabled", flush=True)
+        raise
 
 
 def install(api, config, directory):

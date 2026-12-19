@@ -696,7 +696,6 @@ run "loop_flag_provisions_its_dependencies" {
       output.gke_isolated_workers.discovery.endpoint == "https://workers.sandbox.braintrust.internal:9400" &&
       length(module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint) > 0 &&
       length(module.gke_loop_bootstrap) == 1 &&
-      terraform_data.drain_loop_workers[0].input == module.gke_loop_bootstrap[0].installer_job &&
       !strcontains(output.loop_runtime.helm_values_yaml, "PRIVATE KEY")
     )
     error_message = "Enabling Loop must provision its workers, identity, private discovery and IAM-authenticated application connection without a separate worker configuration."
@@ -717,6 +716,15 @@ run "loop_flag_provisions_its_dependencies" {
 }
 
 # enable_loop_runtime = false must be able to delete the worker cluster.
+run "disabling_loop_removes_workers_after_drain" {
+  command = apply
+  variables { enable_loop_runtime = false }
+  assert {
+    condition     = output.gke_isolated_workers == null && output.loop_runtime == null
+    error_message = "A successful drain must permit Terraform to remove isolated Loop workers."
+  }
+}
+
 run "loop_workers_are_removable" {
   command = plan
   variables { enable_loop_runtime = true }
@@ -739,7 +747,7 @@ run "standalone_workers_keep_deletion_protection" {
     }
   }
   assert {
-    condition     = local.isolated_workers.deletion_protection && length(terraform_data.drain_loop_workers) == 0
+    condition     = local.isolated_workers.deletion_protection && length(module.gke_loop_bootstrap) == 0
     error_message = "Standalone worker clusters must keep deletion protection by default."
   }
 }

@@ -2,6 +2,8 @@
 # Terraform tests mock Google resources, but Terraform still runs destroy provisioners.
 set -eu
 case "$*" in
-  "run jobs execute "*" --update-env-vars=LOOP_BOOTSTRAP_DRAIN=1 --wait --quiet") ;;
+  "run jobs execute "*" --update-env-vars=LOOP_BOOTSTRAP_DRAIN=1 --wait --quiet")
+    if [ -n "${LOOP_DRAIN_TEST_LOG:-}" ]; then printf "%s\n" "$*" >> "$LOOP_DRAIN_TEST_LOG"; fi
+    exit "${LOOP_DRAIN_TEST_EXIT:-0}" ;;
   *) echo "Unexpected gcloud call in Terraform tests" >&2; exit 1 ;;
 esac

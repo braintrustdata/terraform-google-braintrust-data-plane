@@ -278,21 +278,7 @@ module "gke_loop_bootstrap" {
   workers                      = local.isolated_workers_output
   options                      = var.loop_runtime_options
   endpoint                     = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
-}
-
-# Destroy this resource before removing any of the worker dependencies.
-# Its input can change without requesting a drain during ordinary updates.
-resource "terraform_data" "drain_loop_workers" {
-  count = var.enable_loop_runtime ? 1 : 0
-  input = module.gke_loop_bootstrap[0].installer_job
-
-  provisioner "local-exec" {
-    when = destroy
-    environment = {
-      LOOP_INSTALLER_JOB = self.input
-    }
-    command = "gcloud run jobs execute \"$LOOP_INSTALLER_JOB\" --update-env-vars=LOOP_BOOTSTRAP_DRAIN=1 --wait --quiet"
-  }
+  drain_on_destroy             = true
 
   depends_on = [
     module.gke_isolated_workers_pool,

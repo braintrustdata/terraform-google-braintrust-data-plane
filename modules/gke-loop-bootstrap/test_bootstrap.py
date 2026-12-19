@@ -238,6 +238,22 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(wait.call_args.args[1]["replicas"], 0)
             self.assertEqual([call.args[0][1] for call in helm.call_args_list], ["status", "status", "uninstall"])
 
+    def test_failed_helm_uninstall_restores_capacity_and_reports_the_reason(self):
+        api = Mock()
+        def controller(replicas, revision):
+            return {"metadata": {"resourceVersion": revision}, "spec": {"template": {"spec": {
+                "containers": [{"name": "worker-controller", "args": [f"--replicas={replicas}"]}]
+            }}}}
+        api.request.side_effect = [controller(1, "1"), {}, controller(0, "2"), {}]
+        success = subprocess.CompletedProcess([], 0)
+        failure = subprocess.CompletedProcess([], 1, stderr="pre-delete hook failed")
+        with (patch.object(bootstrap, "helm_tools", return_value=("helm", "kubeconfig")),
+              patch.object(bootstrap, "wait_for_workers"),
+              patch.object(bootstrap.subprocess, "run", side_effect=[success, failure])):
+            with self.assertRaisesRegex(RuntimeError, "pre-delete hook failed"):
+                bootstrap.drain(api, config(), Path("."))
+        self.assertEqual(api.request.call_args.args[2], controller(1, "2"))
+
     def test_teardown_requires_absent_release_and_workers_for_a_noop(self):
         api = Mock()
         missing = subprocess.CompletedProcess([], 1, stderr="Error: release: not found")
