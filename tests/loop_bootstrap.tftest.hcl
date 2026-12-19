@@ -120,6 +120,10 @@ run "worker_changes_rerun_the_job_and_allow_draining_to_zero" {
     condition     = local.config.replicas == 0 && local.config.services_version == "custom-build" && local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:custom-build" && local.config.sandbox_image == null && local.config.overrides.env[0].value == "keep" && length(google_project_iam_member.license) == 0 && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision && output.loop_runtime.services_version_pinned
     error_message = "Worker changes must trigger a new execution while preserving drain-to-zero and custom settings."
   }
+  assert {
+    condition     = !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image)
+    error_message = "A custom services build must preserve the caller's guest image selection."
+  }
 }
 run "worker_capacity_changes_do_not_restart_the_primary_runtime" {
   command = plan
@@ -268,18 +272,18 @@ run "explicit_legacy_services_override_selects_its_own_bundle" {
 run "rejects_a_chart_missing_worker_artifacts" {
   command = plan
   module { source = "./modules/gke-loop-bootstrap" }
-  variables { options = { helm_chart_version = "7.7.0" } }
+  variables { options = { helm_chart_version = "7.9.0" } }
   override_data {
     target = data.http.registry_token[0]
     values = { status_code = 200, response_body = "{\"token\":\"public-token\"}" }
   }
   override_data {
     target = data.http.chart_manifest[0]
-    values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:8fb289a51eb2796952a71ac2437ad4439686720a9186004865185c6f040d920f\"}}" }
+    values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:9c466bcaa4193b08c63da620835b0a89c75a74a00d8619ea4731bea406cb10b4\"}}" }
   }
   override_data {
     target = data.http.chart_config[0]
-    values = { status_code = 200, response_body = "{\"version\":\"7.7.0\"}" }
+    values = { status_code = 200, response_body = "{\"version\":\"7.9.0\"}" }
   }
   expect_failures = [terraform_data.execution]
 }
