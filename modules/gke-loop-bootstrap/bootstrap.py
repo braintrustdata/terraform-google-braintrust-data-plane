@@ -164,9 +164,13 @@ def worker_values(config, bundles, licensed):
     return values
 
 
+def worker_statefulset_url(config):
+    return f"{config['endpoint']}/apis/apps/v1/namespaces/{config['namespace']}/statefulsets/sandbox-service"
+
+
 def wait_for_workers(api, config, deadline):
     # Helm skips readiness for OnDelete StatefulSets; the worker controller owns replacement.
-    url = f"{config['endpoint']}/apis/apps/v1/namespaces/{config['namespace']}/statefulsets/sandbox-service"
+    url = worker_statefulset_url(config)
     while True:
         workload = api.request(url)
         status, replicas = workload.get("status", {}), workload["spec"]["replicas"]
@@ -192,6 +196,10 @@ def install(api, config, directory):
     # This also waits for the new installer's IAM grant to propagate.
     if api.request(f"{endpoint}/api/v1/namespaces/{namespace}", missing=True) is None:
         api.request(endpoint + "/api/v1/namespaces", "POST", {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": namespace}})
+    rollout = api.request(f"{endpoint}/api/v1/namespaces/{namespace}/configmaps/sandbox-rollout", missing=True) or {}
+    completed_uid = rollout.get("data", {}).get("workload_uid")
+    workload = api.request(worker_statefulset_url(config), missing=True) if completed_uid else None
+    wait_for_readiness = workload is None or workload["metadata"]["uid"] != completed_uid
     client, server = bundles["client"], bundles["server"]
     kube_upsert(api, endpoint, namespace, "sandbox-client-tls", {"client.pem": client["cert"], "client.key": client["key"], "server-ca.pem": client["ca_cert"]})
     kube_upsert(api, endpoint, namespace, "sandbox-tls", {"cert.pem": server["cert"], "key.pem": server["key"], "ca_cert.pem": server["ca_cert"]})
@@ -222,16 +230,17 @@ def install(api, config, directory):
     }))
     overrides = private_file(directory / "overrides.json", json.dumps(config["overrides"]))
     managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key is not None)))
-    print("Installing worker chart and waiting for readiness", flush=True)
-    # Filesystem-preserving replacement can spend 30 minutes draining a worker.
+    print("Applying Sandbox Service chart", flush=True)
+    readiness_args = ["--wait", "--atomic"] if wait_for_readiness else []
     deadline = time.monotonic() + 2400
     result = subprocess.run([str(helm), "upgrade", "--install", "sandbox-service", str(chart), "--namespace", namespace,
-                             "--values", overrides, "--values", managed, "--wait", "--atomic", "--timeout", "2400s", "--history-max", "5"],
+                             "--values", overrides, "--values", managed, *readiness_args, "--timeout", "2400s", "--history-max", "5"],
                             env={**os.environ, "KUBECONFIG": kubeconfig}, capture_output=True)
     if result.returncode:
         raise RuntimeError(f"Worker chart installation failed (exit {result.returncode}); inspect worker rollout events")
-    wait_for_workers(api, config, deadline)
-    print("Loop workers installed; TLS retained in Secret Manager")
+    if wait_for_readiness:
+        wait_for_workers(api, config, deadline)
+    print("Sandbox Service chart applied; TLS retained in Secret Manager")
 
 
 def main():
