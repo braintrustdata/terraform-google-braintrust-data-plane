@@ -25,7 +25,9 @@ class FakeApi:
         values = self.secrets.get(name, [])
         if not values:
             return None
-        return values[-1] if version == "latest" else values[int(version) - 1]
+        if version == "latest":
+            return values[-1]
+        return next(iter(values[int(version) - 1:int(version)]), None)
 
     def write_secret(self, name, value):
         self.secrets.setdefault(name, []).append(value)
@@ -182,7 +184,8 @@ class BootstrapTests(unittest.TestCase):
     def test_install_waits_for_draining_workers_and_keeps_keys_out_of_helm(self):
         api, cfg = FakeApi(), config()
         api.pending_worker_checks = 1
-        api.secrets["projects/test-project/secrets/license"] = [b"test-license"]
+        cfg["license_version"] = "1"
+        api.secrets["projects/test-project/secrets/license"] = [b"pinned-license", b"newer-license"]
         bundles = {kind: {"cert": kind + "-cert", "key": kind + "-private-key", "ca_cert": kind + "-peer-ca"} for kind in ("server", "client")}
         archive, chart = helm_archive(), b"test-worker-chart"
         cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
@@ -213,6 +216,20 @@ class BootstrapTests(unittest.TestCase):
         self.assertTrue(all("/namespaces/braintrust-sandbox/" in url for url, _ in writes))
         client = next(body for _, body in writes if body["metadata"]["name"] == "sandbox-client-tls")
         self.assertEqual(base64.b64decode(client["data"]["client.key"]), b"client-private-key")
+        telemetry = next(body for _, body in writes if body["metadata"]["name"] == "sandbox-telemetry")
+        self.assertEqual(base64.b64decode(telemetry["data"]["license-key"]), b"pinned-license")
+
+    def test_missing_pinned_license_fails_before_helm(self):
+        api, cfg = FakeApi(), config()
+        cfg["license_version"] = "2"
+        api.secrets["projects/test-project/secrets/license"] = [b"available-license"]
+        bundles = {kind: {"cert": "cert", "key": "key", "ca_cert": "ca"} for kind in ("server", "client")}
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(bootstrap, "tls_bundles", return_value=bundles),
+              patch.object(bootstrap.subprocess, "run") as helm):
+            with self.assertRaisesRegex(RuntimeError, "configured Brainstore license secret version is unavailable"):
+                bootstrap.install(api, cfg, Path(directory))
+        helm.assert_not_called()
 
     def test_chart_checksum_mismatch_prevents_helm_execution(self):
         cfg, archive = config(), helm_archive()
