@@ -94,6 +94,14 @@ resource "google_sql_database_instance" "braintrust" {
       value = var.postgres_enable_seqscan ? "on" : "off"
     }
 
+    dynamic "database_flags" {
+      for_each = var.postgres_max_wal_size == null ? [] : [var.postgres_max_wal_size]
+      content {
+        name  = "max_wal_size"
+        value = tostring(database_flags.value)
+      }
+    }
+
     ip_configuration {
       ipv4_enabled    = false
       private_network = var.postgres_network
@@ -154,6 +162,7 @@ resource "google_project_service_identity" "cloud_sql_sa" {
 }
 
 resource "google_kms_crypto_key_iam_member" "cloud_sql_sa_postgres_cmek" {
+  count         = var.manage_postgres_kms_cmek_iam ? 1 : 0
   crypto_key_id = var.postgres_kms_cmek_id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
   member        = "serviceAccount:${google_project_service_identity.cloud_sql_sa.email}"
