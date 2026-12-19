@@ -69,8 +69,9 @@ worker telemetry license lookup.
 
 For a compatible services release and primary Helm chart, set
 `loop_runtime_options.worker_node_recovery = true` to let Loop retire placements
-after the worker Node is deleted. The runtime identity can connect to the GKE
-DNS endpoint and get Nodes in the isolated cluster through Kubernetes RBAC.
+after the worker Node is deleted. Terraform grants the runtime identity
+`roles/container.clusterViewer` at project scope for the GKE DNS endpoint.
+The worker chart grants Kubernetes RBAC to get Nodes in the worker cluster.
 
 ### Retrying a failed install
 

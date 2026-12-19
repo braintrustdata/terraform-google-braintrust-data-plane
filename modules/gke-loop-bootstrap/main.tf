@@ -97,13 +97,6 @@ resource "google_project_iam_member" "license" {
   }
 }
 
-resource "google_project_iam_member" "worker_node_reader" {
-  count   = var.options.worker_node_recovery ? 1 : 0
-  project = data.google_project.current.project_id
-  role    = "roles/container.clusterViewer"
-  member  = "serviceAccount:${var.runtime_service_account}"
-}
-
 resource "terraform_data" "execution" {
   triggers_replace = local.revision
 
@@ -158,7 +151,6 @@ resource "google_cloud_run_v2_job" "install" {
     google_project_service.bootstrap,
     google_project_iam_member.installer_cluster,
     google_project_iam_member.license,
-    google_project_iam_member.worker_node_reader,
     google_secret_manager_secret_iam_member.installer_read,
     google_secret_manager_secret_iam_member.installer_write,
     google_secret_manager_secret_iam_member.runtime,
