@@ -67,6 +67,21 @@ run "ca_key_requires_loop_runtime" {
   }
 }
 
+run "managed_ca_key_rejects_external_kms_keys" {
+  command = plan
+  variables {
+    enable_loop_runtime        = true
+    enable_loop_runtime_ca_key = true
+    kms_key_ids = {
+      cloud_sql = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/cloud-sql"
+      redis     = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/redis"
+      gcs       = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/storage"
+      gke       = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/gke"
+    }
+  }
+  expect_failures = [var.enable_loop_runtime_ca_key]
+}
+
 run "loop_discovery_sanitizes_deployment_name" {
   command = plan
   # Keep this regression focused on generated worker DNS, independent of primary resource naming.
@@ -698,7 +713,7 @@ run "loop_flag_provisions_its_dependencies" {
     condition = (
       output.loop_runtime_ca_key_id != null &&
       output.loop_runtime_ca_key_id == module.kms[0].loop_runtime_ca_key_id &&
-      output.loop_runtime_ca_key_id != module.kms.kms_key_id
+      output.loop_runtime_ca_key_id != module.kms[0].kms_key_id
     )
     error_message = "Loop Runtime must receive a wrapping key distinct from the deployment infrastructure key."
   }
