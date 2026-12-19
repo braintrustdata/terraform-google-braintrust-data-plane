@@ -54,6 +54,25 @@ resource "google_storage_bucket" "sandbox_filesystems" {
     retention_duration_seconds = 0
   }
 
+  lifecycle_rule {
+    condition {
+      age            = var.sandbox_checkpoint_retention_days
+      matches_prefix = ["sandbox-filesystems/sandbox-checkpoints-v1/"]
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  lifecycle_rule {
+    condition {
+      age = 1
+    }
+    action {
+      type = "AbortIncompleteMultipartUpload"
+    }
+  }
+
   dynamic "encryption" {
     for_each = var.gcs_kms_cmek_id != null ? ["encryption"] : []
 
@@ -369,6 +388,7 @@ resource "google_storage_bucket" "api" {
 }
 
 resource "google_kms_crypto_key_iam_member" "gcp_project_gcs_cmek" {
+  count         = var.manage_gcs_kms_cmek_iam ? 1 : 0
   crypto_key_id = var.gcs_kms_cmek_id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
   member        = "serviceAccount:${data.google_storage_project_service_account.gcs.email_address}"

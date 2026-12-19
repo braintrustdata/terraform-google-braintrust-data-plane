@@ -12,6 +12,7 @@ mock_provider "google" {
     defaults = { project_id = "braintrust-test", number = "123456789012" }
   }
 }
+mock_provider "google-beta" {}
 mock_provider "random" {}
 
 variables { deployment_name = "braintrust" }
@@ -56,13 +57,99 @@ run "workers_have_private_gc_managed_storage" {
     condition = (
       !google_storage_bucket.sandbox_filesystems[0].versioning[0].enabled &&
       google_storage_bucket.sandbox_filesystems[0].soft_delete_policy[0].retention_duration_seconds == 0 &&
-      length(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule) == 0 &&
+      length(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule) == 2 &&
       length(google_storage_bucket.sandbox_filesystems[0].retention_policy) == 0 &&
       !google_storage_bucket.sandbox_filesystems[0].force_destroy &&
       google_storage_bucket.sandbox_filesystems[0].deletion_policy == "ABANDON"
     )
     error_message = "Checkpoint GC must own deletion independently of general storage settings, and Terraform must retain the bucket."
   }
+  assert {
+    condition = (
+      one(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule[0].action).type == "Delete" &&
+      one(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule[0].condition).age == 14 &&
+      tolist(one(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule[0].condition).matches_prefix) == tolist(["sandbox-filesystems/sandbox-checkpoints-v1/"])
+    )
+    error_message = "Checkpoint objects must expire after the default retention without expiring shared base-image chunks."
+  }
+  assert {
+    condition = (
+      one(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule[1].action).type == "AbortIncompleteMultipartUpload" &&
+      one(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule[1].condition).age == 1
+    )
+    error_message = "Incomplete multipart uploads must be aborted after one day."
+  }
+}
+
+run "checkpoint_retention_is_configurable" {
+  command = plan
+  module { source = "./modules/storage" }
+  variables {
+    gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+    sandbox_filesystems_enabled       = true
+    sandbox_checkpoint_retention_days = 30
+  }
+  assert {
+    condition     = one(google_storage_bucket.sandbox_filesystems[0].lifecycle_rule[0].condition).age == 30
+    error_message = "Checkpoint retention must follow sandbox_checkpoint_retention_days."
+  }
+}
+
+run "checkpoint_retention_rejects_zero_days" {
+  command = plan
+  module { source = "./modules/storage" }
+  variables {
+    gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+    sandbox_filesystems_enabled       = true
+    sandbox_checkpoint_retention_days = 0
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
+}
+
+run "checkpoint_retention_rejects_negative_days" {
+  command = plan
+  module { source = "./modules/storage" }
+  variables {
+    gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+    sandbox_filesystems_enabled       = true
+    sandbox_checkpoint_retention_days = -1
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
+}
+
+run "checkpoint_retention_rejects_fractional_days" {
+  command = plan
+  module { source = "./modules/storage" }
+  variables {
+    gcs_kms_cmek_id                   = "projects/braintrust-test/locations/us-central1/keyRings/braintrust/cryptoKeys/storage"
+    sandbox_filesystems_enabled       = true
+    sandbox_checkpoint_retention_days = 1.5
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
+}
+
+run "root_checkpoint_retention_rejects_zero_days" {
+  command = plan
+  variables {
+    sandbox_checkpoint_retention_days = 0
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
+}
+
+run "root_checkpoint_retention_rejects_negative_days" {
+  command = plan
+  variables {
+    sandbox_checkpoint_retention_days = -1
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
+}
+
+run "root_checkpoint_retention_rejects_fractional_days" {
+  command = plan
+  variables {
+    sandbox_checkpoint_retention_days = 1.5
+  }
+  expect_failures = [var.sandbox_checkpoint_retention_days]
 }
 
 run "worker_removal_releases_checkpoint_storage" {

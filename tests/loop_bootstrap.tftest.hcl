@@ -44,12 +44,12 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       length(google_secret_manager_secret.tls) == 3 &&
       output.client_tls_secret == "projects/test-project/secrets/runtime-client-tls/versions/latest" &&
       !issensitive(output.client_tls_secret) &&
-      output.services_version == "v2.26.0" &&
-      output.loop_runtime.helm_chart_version == "7.5.0" &&
-      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:4ebdadcd4d47d5b741ac3e56532c06db21b63e38" &&
-      local.config.chart_sha256 == "a7357c8608ae8cc4fcce96af000393722aaa3d3633da569d6ff49f757d367c51" &&
+      output.services_version == "v2.29.0" &&
+      output.loop_runtime.helm_chart_version == "7.8.0" &&
+      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0" &&
+      local.config.chart_sha256 == "df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03" &&
       yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image == local.config.sandbox_image &&
-      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:62059ee0f59d7fe267169280027ca5d1d44267c6f0bb9be5b86287f94696e3cd" &&
+      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6" &&
       startswith(google_cloud_run_v2_job.install.run_execution_token, "r") &&
       length(google_service_account.installer) == 1 &&
       google_cloud_run_v2_job.install.template[0].template[0].service_account == google_service_account.installer[0].email

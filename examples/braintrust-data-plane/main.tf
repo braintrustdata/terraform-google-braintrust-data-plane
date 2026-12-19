@@ -22,6 +22,9 @@ module "braintrust-data-plane" {
   #   authorized_cidrs = ["192.0.2.10/32"] # Replace with operator and CI egress ranges.
   # }
 
+  # Days before isolated worker filesystem checkpoints expire.
+  # sandbox_checkpoint_retention_days = 14
+
 
   ### Network configuration
   # WARNING: You should choose these values carefully after discussing with your networking team.
