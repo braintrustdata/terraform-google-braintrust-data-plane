@@ -415,6 +415,17 @@ To delay the change, set `postgres_final_backup_retention_days = null` until the
 If you call the `modules/redis` child module directly, add the new `project_number` input.
 The module uses it for the Memorystore service agent. The root module supplies it.
 
+#### Loop runtime license (`enable_loop_runtime = true`)
+
+This applies only to deployments with `enable_loop_runtime = true`. Deployments without the Loop runtime are not affected.
+
+- The Loop installer now requires the license secret. Earlier v4.x versions ran the workers without a license, with no error, if the secret in `loop_runtime_options.brainstore_license_secret_name` did not exist. The default name is `brainstore-license-key`.
+- In this version, the installer stops if the secret is missing, or if its latest version is disabled or destroyed. The error names the secret.
+- Before you upgrade, make sure that the secret exists and has an enabled version.
+- To run the workers without a license, set `loop_runtime_options.brainstore_license_secret_name = ""`.
+- Expect one replacement of each Loop worker after the upgrade. The worker revision now includes the license secret version. The worker controller drains and replaces each worker. Active sandboxes on a replaced worker stop.
+- Apply the upgrade when an interruption of active sandboxes is acceptable.
+
 ## Private registries
 
 If you use a private registry, grant the node service account the permissions required to pull images.

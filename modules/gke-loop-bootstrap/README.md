@@ -70,3 +70,33 @@ A failed Job fails the apply and blocks ready outputs. After fixing the cause,
 apply again, or rerun the same configuration with
 `terraform apply -replace=module.loop.terraform_data.execution`; the worker
 cluster and TLS remain in place. See [retrying a failed install](../../ISOLATED_WORKERS.md#retrying-a-failed-install).
+
+## License changes
+
+The installer reads the latest version of `options.brainstore_license_secret_name`
+from Secret Manager. It writes the value to the Kubernetes Secret `sandbox-telemetry`.
+Workers read the value as an environment variable when they start. Thus a running
+worker keeps its old license until a new worker replaces it.
+
+The installer adds the resolved version name to the worker pod template revision,
+for example `projects/123/secrets/brainstore-license-key/versions/7`. The version
+name is not secret. The license value and hashes of the value never go into Helm values.
+A different secret or a different latest version changes the pod template.
+
+The worker StatefulSet uses the `OnDelete` update strategy. The Sandbox Service worker
+controller replaces each worker whose pod template changed. It uses the same drain
+and disruption rules as a TLS rotation. The installer waits until all workers use
+the new template.
+
+- Sandboxes that run on a replaced worker are interrupted.
+- The first installer run after an upgrade to this module version replaces each
+  licensed worker one time, because the revision now includes the license version.
+  Deployments without a license secret keep the same revision.
+- Terraform sees only the secret name. A new version in the same secret takes effect
+  at the next installer run. To start a run, apply a configuration change, or run
+  `terraform apply -replace=module.loop.terraform_data.execution`.
+
+If the license secret name is set, the secret and an enabled latest version must exist.
+If the secret is missing, or its latest version is disabled or destroyed, the installer
+fails with an error that names the secret. The chart does not change. Add an enabled
+version, or set the name to an empty string to run workers without a license.

@@ -20,12 +20,19 @@ class FakeApi:
         self.secrets = {}
         self.requests = []
         self.pending_worker_checks = 0
+        self.disabled = set()
 
     def read_secret(self, name, version="latest"):
         values = self.secrets.get(name, [])
         if not values:
             return None
         return values[-1] if version == "latest" else values[int(version) - 1]
+
+    def read_license(self, name):
+        values = self.secrets.get(name, [])
+        if not values or name in self.disabled:
+            return None
+        return {"value": values[-1], "version": name + "/versions/" + str(len(values))}
 
     def write_secret(self, name, value):
         self.secrets.setdefault(name, []).append(value)
@@ -248,6 +255,7 @@ class BootstrapTests(unittest.TestCase):
         cfg, archive = config(), helm_archive()
         cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
         cfg["chart_sha256"] = hashlib.sha256(b"expected-chart").hexdigest()
+        cfg["license_secret"] = ""
         bundles = {kind: {"cert": "cert", "key": "key", "ca_cert": "ca"} for kind in ("server", "client")}
         with (tempfile.TemporaryDirectory() as directory,
               patch.object(bootstrap, "tls_bundles", return_value=bundles),
@@ -262,11 +270,103 @@ class BootstrapTests(unittest.TestCase):
         cfg["replicas"] = 0
         cfg["overrides"].update(image="stale", replicas=10)
         bundles = {key: {"cert": key} for key in ("server", "client")}
-        values = bootstrap.worker_values(cfg, bundles, False)
+        values = bootstrap.worker_values(cfg, bundles, None)
         self.assertEqual(values["replicas"], 0)
         self.assertEqual(values["image"], "public.ecr.aws/braintrust/sandbox-service:v2.24.0")
         self.assertEqual(values["checkpointStore"], cfg["checkpoint_store"])
         self.assertNotIn("env", values)
+
+    def install_with_license(self, api, cfg):
+        bundles = {kind: {"cert": kind + "-cert", "key": kind + "-private-key", "ca_cert": kind + "-peer-ca"} for kind in ("server", "client")}
+        archive, chart = helm_archive(), b"test-worker-chart"
+        cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
+        cfg["chart_sha256"] = hashlib.sha256(chart).hexdigest()
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(bootstrap, "tls_bundles", return_value=bundles),
+              patch.object(bootstrap.urllib.request, "urlopen", side_effect=[io.BytesIO(archive), io.BytesIO(chart)]),
+              patch.object(bootstrap.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run,
+              patch.object(bootstrap.time, "monotonic", return_value=0),
+              patch.object(bootstrap.time, "sleep")):
+            root = Path(directory)
+            bootstrap.install(api, cfg, root)
+            return json.loads((root / "managed.json").read_text()), run
+
+    def test_missing_license_secret_stops_before_the_chart_changes(self):
+        api, cfg = FakeApi(), config()
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(bootstrap, "tls_bundles", return_value={k: {"cert": k, "key": k, "ca_cert": k} for k in ("server", "client")}),
+              patch.object(bootstrap.urllib.request, "urlopen") as urlopen,
+              patch.object(bootstrap.subprocess, "run") as run):
+            with self.assertRaisesRegex(RuntimeError, "projects/test-project/secrets/license does not exist or its latest version is not enabled"):
+                bootstrap.install(api, cfg, Path(directory))
+        urlopen.assert_not_called()
+        run.assert_not_called()
+        self.assertFalse(any(body and body.get("metadata", {}).get("name") == "sandbox-telemetry" for _, _, body in api.requests))
+
+    def test_disabled_latest_license_version_stops_the_install(self):
+        api, cfg = FakeApi(), config()
+        name = "projects/test-project/secrets/license"
+        api.secrets[name] = [b"old-license"]
+        api.disabled.add(name)
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(bootstrap, "tls_bundles", return_value={k: {"cert": k, "key": k, "ca_cert": k} for k in ("server", "client")}),
+              patch.object(bootstrap.subprocess, "run") as run):
+            with self.assertRaisesRegex(RuntimeError, "latest version is not enabled"):
+                bootstrap.install(api, cfg, Path(directory))
+        run.assert_not_called()
+
+    def test_api_treats_missing_and_disabled_license_versions_as_absent(self):
+        api = bootstrap.Api()
+        api.access_token = lambda: "token"
+        for code in (400, 404):
+            error = bootstrap.urllib.error.HTTPError("https://example", code, "error", {}, None)
+            with patch.object(bootstrap.urllib.request, "urlopen", side_effect=error):
+                self.assertIsNone(api.read_license("projects/p/secrets/license"))
+        response = io.BytesIO(json.dumps({"name": "projects/1/secrets/license/versions/7", "payload": {"data": base64.b64encode(b"key").decode()}}).encode())
+        with patch.object(bootstrap.urllib.request, "urlopen", return_value=response) as urlopen:
+            self.assertEqual(api.read_license("projects/p/secrets/license"), {"value": b"key", "version": "projects/1/secrets/license/versions/7"})
+        self.assertTrue(urlopen.call_args.args[0].full_url.endswith("/projects/p/secrets/license/versions/latest:access"))
+
+    def test_other_api_reads_still_fail_on_400(self):
+        api = bootstrap.Api()
+        api.access_token = lambda: "token"
+        error = bootstrap.urllib.error.HTTPError("https://example", 400, "error", {}, None)
+        with patch.object(bootstrap.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaisesRegex(RuntimeError, "Bootstrap API request failed \\(400\\)"):
+                api.read_secret("projects/p/secrets/seed", "1")
+
+    def test_no_license_secret_keeps_workers_unlicensed(self):
+        api, cfg = FakeApi(), config()
+        cfg["license_secret"] = ""
+        values, _ = self.install_with_license(api, cfg)
+        self.assertNotIn("env", values)
+        self.assertFalse(any(body and body.get("metadata", {}).get("name") == "sandbox-telemetry" for _, _, body in api.requests))
+
+    def test_license_change_changes_the_worker_template_revision(self):
+        cfg = config()
+        bundles = {key: {"cert": key + "-cert"} for key in ("server", "client")}
+        unlicensed = bootstrap.worker_values(cfg, bundles, None)["tlsRevision"]
+        self.assertEqual(unlicensed, hashlib.sha256(b"server-certclient-cert").hexdigest())
+        first = bootstrap.worker_values(cfg, bundles, "projects/1/secrets/license/versions/1")
+        second = bootstrap.worker_values(cfg, bundles, "projects/1/secrets/license/versions/2")
+        other = bootstrap.worker_values(cfg, bundles, "projects/1/secrets/other-license/versions/1")
+        self.assertEqual(len({unlicensed, first["tlsRevision"], second["tlsRevision"], other["tlsRevision"]}), 4)
+        self.assertEqual(first, bootstrap.worker_values(cfg, bundles, "projects/1/secrets/license/versions/1"))
+        self.assertEqual({k: v for k, v in first.items() if k != "tlsRevision"}, {k: v for k, v in second.items() if k != "tlsRevision"})
+
+    def test_new_license_version_rolls_workers_without_secret_values_in_helm(self):
+        api, cfg = FakeApi(), config()
+        name = "projects/test-project/secrets/license"
+        api.secrets[name] = [b"first-license-value"]
+        first, _ = self.install_with_license(api, cfg)
+        api.secrets[name].append(b"second-license-value")
+        second, run = self.install_with_license(api, cfg)
+        self.assertNotEqual(first["tlsRevision"], second["tlsRevision"])
+        self.assertNotIn("license-value", json.dumps(second))
+        telemetry = [body for _, _, body in api.requests if body and body.get("metadata", {}).get("name") == "sandbox-telemetry"]
+        self.assertEqual(base64.b64decode(telemetry[-1]["data"]["license-key"]), b"second-license-value")
+        # The chart's StatefulSet uses OnDelete. The installer waits until the controller replaced every worker.
+        self.assertTrue(any("/statefulsets/sandbox-service" in url for url, _, _ in api.requests))
 
 
 if __name__ == "__main__":
