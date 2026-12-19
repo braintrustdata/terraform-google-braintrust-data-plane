@@ -44,12 +44,12 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       length(google_secret_manager_secret.tls) == 3 &&
       output.client_tls_secret == "projects/test-project/secrets/runtime-client-tls/versions/latest" &&
       !issensitive(output.client_tls_secret) &&
-      output.services_version == "v2.26.0" &&
-      output.loop_runtime.helm_chart_version == "7.5.0" &&
-      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:4ebdadcd4d47d5b741ac3e56532c06db21b63e38" &&
-      local.config.chart_sha256 == "a7357c8608ae8cc4fcce96af000393722aaa3d3633da569d6ff49f757d367c51" &&
+      output.services_version == "v2.29.0" &&
+      output.loop_runtime.helm_chart_version == "7.8.0" &&
+      local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0" &&
+      local.config.chart_sha256 == "df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03" &&
       yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image == local.config.sandbox_image &&
-      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:62059ee0f59d7fe267169280027ca5d1d44267c6f0bb9be5b86287f94696e3cd" &&
+      local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6" &&
       length(google_project_iam_member.worker_node_reader) == 0 &&
       !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl) &&
       !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesAuth) &&
@@ -122,6 +122,10 @@ run "worker_changes_rerun_the_job_and_allow_draining_to_zero" {
   assert {
     condition     = local.config.replicas == 0 && local.config.services_version == "custom-build" && local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:custom-build" && local.config.sandbox_image == null && local.config.overrides.env[0].value == "keep" && length(google_project_iam_member.license) == 0 && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision && output.loop_runtime.services_version_pinned
     error_message = "Worker changes must trigger a new execution while preserving drain-to-zero and custom settings."
+  }
+  assert {
+    condition     = !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image)
+    error_message = "A custom services build must preserve the caller's guest image selection."
   }
 }
 run "worker_capacity_changes_do_not_restart_the_primary_runtime" {
@@ -280,18 +284,18 @@ run "explicit_legacy_services_override_selects_its_own_bundle" {
 run "rejects_a_chart_missing_worker_artifacts" {
   command = plan
   module { source = "./modules/gke-loop-bootstrap" }
-  variables { options = { helm_chart_version = "7.7.0" } }
+  variables { options = { helm_chart_version = "7.9.0" } }
   override_data {
     target = data.http.registry_token[0]
     values = { status_code = 200, response_body = "{\"token\":\"public-token\"}" }
   }
   override_data {
     target = data.http.chart_manifest[0]
-    values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:8fb289a51eb2796952a71ac2437ad4439686720a9186004865185c6f040d920f\"}}" }
+    values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:9c466bcaa4193b08c63da620835b0a89c75a74a00d8619ea4731bea406cb10b4\"}}" }
   }
   override_data {
     target = data.http.chart_config[0]
-    values = { status_code = 200, response_body = "{\"version\":\"7.7.0\"}" }
+    values = { status_code = 200, response_body = "{\"version\":\"7.9.0\"}" }
   }
   expect_failures = [terraform_data.execution]
 }

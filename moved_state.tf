@@ -7,3 +7,28 @@ moved {
   from = module.gke-cluster[0].google_kms_crypto_key_iam_member.gke_compute_cmek
   to   = module.kms.google_kms_crypto_key_iam_member.gke_compute_cmek[0]
 }
+
+moved {
+  from = module.kms.random_id.key_ring_suffix
+  to   = module.kms[0].random_id.key_ring_suffix
+}
+
+moved {
+  from = module.kms.google_kms_key_ring.kms
+  to   = module.kms[0].google_kms_key_ring.kms
+}
+
+moved {
+  from = module.kms.google_kms_crypto_key.kms
+  to   = module.kms[0].google_kms_crypto_key.kms
+}
+
+moved {
+  from = module.kms.google_kms_crypto_key_iam_member.gke_cluster_cmek[0]
+  to   = module.kms[0].google_kms_crypto_key_iam_member.gke_cluster_cmek[0]
+}
+
+moved {
+  from = module.kms.google_kms_crypto_key_iam_member.gke_compute_cmek[0]
+  to   = module.kms[0].google_kms_crypto_key_iam_member.gke_compute_cmek[0]
+}

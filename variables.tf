@@ -41,6 +41,25 @@ variable "custom_labels" {
 }
 
 #----------------------------------------------------------------------------------------------
+# KMS
+#----------------------------------------------------------------------------------------------
+variable "kms_key_ids" {
+  description = "Caller-managed Cloud KMS CryptoKey resource IDs by service type. Leave null to use the module-managed shared key. Each key must be in the deployment region. Do not change these IDs after deployment."
+  type = object({
+    cloud_sql = string
+    redis     = string
+    gcs       = string
+    gke       = string
+  })
+  default = null
+
+  validation {
+    condition     = var.kms_key_ids == null ? true : alltrue([for key_id in values(var.kms_key_ids) : can(regex("^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$", key_id))])
+    error_message = "Each kms_key_ids value must be a full CryptoKey resource ID, not a key ring or CryptoKey version ID."
+  }
+}
+
+#----------------------------------------------------------------------------------------------
 # VPC
 #----------------------------------------------------------------------------------------------
 variable "create_vpc" {
@@ -731,6 +750,17 @@ variable "enable_loop_runtime" {
   type        = bool
   description = "Provision isolated Loop workers, bootstrap their Helm release and TLS, and expose ready runtime configuration."
   default     = false
+}
+
+variable "sandbox_checkpoint_retention_days" {
+  type        = number
+  description = "Days before Sandbox Service checkpoint objects expire. Shared base-image chunks are retained; expired checkpoints start a fresh sandbox."
+  default     = 14
+
+  validation {
+    condition     = var.sandbox_checkpoint_retention_days >= 1 && floor(var.sandbox_checkpoint_retention_days) == var.sandbox_checkpoint_retention_days
+    error_message = "`sandbox_checkpoint_retention_days` must be a positive integer."
+  }
 }
 
 variable "deploy_service_account_email" {
