@@ -4,7 +4,7 @@ locals {
       enabled        = true
       image          = { tag = local.config.services_version }
       serviceAccount = { googleServiceAccount = var.runtime_service_account }
-      sandbox = {
+      sandbox = merge({
         dnsUrl = var.workers.discovery.endpoint
         egressGateway = {
           address      = var.workers.loop_egress.address
@@ -12,7 +12,7 @@ locals {
           sourceRanges = var.workers.loop_egress.source_ranges
         }
         clientTlsSecret = "${google_secret_manager_secret.tls["client"].id}/versions/latest"
-      }
+      }, var.sandbox_ca_kms_key == null ? {} : { caKmsKey = var.sandbox_ca_kms_key })
     }
   })
 }

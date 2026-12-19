@@ -62,6 +62,11 @@ output "loop_runtime_service_account" {
   value       = module.gke-iam.loop_runtime_service_account
 }
 
+output "loop_runtime_ca_key_id" {
+  description = "Dedicated sandbox CA wrapping key ID for LOOP_SANDBOX_CA_KMS_KEY, or null when the key or Loop Runtime is disabled."
+  value       = module.gke-iam.loop_runtime_ca_key_id
+}
+
 output "braintrust_hmac_access_id" {
   description = "HMAC access ID for the Braintrust service account. Null when braintrust_hmac_key_enabled is false."
   value       = module.gke-iam.braintrust_hmac_access_id

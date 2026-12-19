@@ -22,3 +22,8 @@ output "loop_runtime_service_account" {
   description = "Google service account email for loopRuntime.serviceAccount.googleServiceAccount in Helm."
   value       = one(google_service_account.loop_runtime[*].email)
 }
+
+output "loop_runtime_ca_key_id" {
+  description = "Sandbox CA wrapping key ID after the Loop Runtime grant exists."
+  value       = one(google_kms_crypto_key_iam_member.loop_runtime_ca[*].crypto_key_id)
+}

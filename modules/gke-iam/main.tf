@@ -123,6 +123,13 @@ resource "google_service_account_iam_binding" "loop_runtime_workload_identity" {
   ]
 }
 
+resource "google_kms_crypto_key_iam_member" "loop_runtime_ca" {
+  count         = var.loop_runtime_enabled && var.loop_runtime_ca_key != null ? 1 : 0
+  crypto_key_id = var.loop_runtime_ca_key.id
+  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = "serviceAccount:${google_service_account.loop_runtime[0].email}"
+}
+
 resource "google_storage_bucket_iam_member" "loop_runtime_brainstore_gcs_object_admin" {
   count  = var.loop_runtime_enabled ? 1 : 0
   bucket = var.brainstore_gcs_bucket_id

@@ -53,9 +53,33 @@ run "disabled_by_default" {
     error_message = "Disabled workers must not provision checkpoint storage."
   }
   assert {
-    condition     = output.loop_runtime == null && output.loop_runtime_service_account == null && output.gke_isolated_workers == null && output.gke_cluster_mode == "autopilot" && length(module.gke_isolated_services_pool) == 0 && length(module.gke_isolated_workers_cluster) == 0
+    condition     = output.loop_runtime == null && output.loop_runtime_service_account == null && output.loop_runtime_ca_key_id == null && module.kms[0].loop_runtime_ca_key_id == null && output.gke_isolated_workers == null && output.gke_cluster_mode == "autopilot" && length(module.gke_isolated_services_pool) == 0 && length(module.gke_isolated_workers_cluster) == 0
     error_message = "Existing deployments must create no isolated worker infrastructure."
   }
+}
+
+run "ca_key_requires_loop_runtime" {
+  command = plan
+  variables { enable_loop_runtime_ca_key = true }
+  assert {
+    condition     = module.kms[0].loop_runtime_ca_key_id == null && output.loop_runtime_ca_key_id == null
+    error_message = "The sandbox CA key must not be created while Loop Runtime is disabled."
+  }
+}
+
+run "managed_ca_key_rejects_external_kms_keys" {
+  command = plan
+  variables {
+    enable_loop_runtime        = true
+    enable_loop_runtime_ca_key = true
+    kms_key_ids = {
+      cloud_sql = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/cloud-sql"
+      redis     = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/redis"
+      gcs       = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/storage"
+      gke       = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/gke"
+    }
+  }
+  expect_failures = [var.enable_loop_runtime_ca_key]
 }
 
 run "loop_discovery_sanitizes_deployment_name" {
@@ -681,7 +705,18 @@ run "reject_noncanonical_authorized_cidrs" {
 
 run "loop_flag_provisions_its_dependencies" {
   command = apply
-  variables { enable_loop_runtime = true }
+  variables {
+    enable_loop_runtime        = true
+    enable_loop_runtime_ca_key = true
+  }
+  assert {
+    condition = (
+      output.loop_runtime_ca_key_id != null &&
+      output.loop_runtime_ca_key_id == module.kms[0].loop_runtime_ca_key_id &&
+      output.loop_runtime_ca_key_id != module.kms[0].kms_key_id
+    )
+    error_message = "Loop Runtime must receive a wrapping key distinct from the deployment infrastructure key."
+  }
   assert {
     condition = (
       output.gke_cluster_mode == "autopilot" &&

@@ -70,10 +70,11 @@ module "kms" {
   source = "./modules/kms"
   count  = local.using_external_kms_keys ? 0 : 1
 
-  deployment_name  = var.deployment_name
-  custom_labels    = var.custom_labels
-  grant_gke_access = (var.deploy_gke_cluster || local.isolated_workers != null) && !local.using_external_kms_keys
-  project_number   = data.google_project.current.number
+  deployment_name             = var.deployment_name
+  custom_labels               = var.custom_labels
+  grant_gke_access            = (var.deploy_gke_cluster || local.isolated_workers != null) && !local.using_external_kms_keys
+  project_number              = data.google_project.current.number
+  loop_runtime_ca_key_enabled = var.enable_loop_runtime && var.enable_loop_runtime_ca_key
 }
 
 module "database" {
@@ -205,6 +206,7 @@ module "gke-iam" {
   braintrust_kube_svc_account      = var.braintrust_kube_svc_account
   brainstore_kube_svc_account      = var.brainstore_kube_svc_account
   loop_runtime_enabled             = local.isolated_workers != null
+  loop_runtime_ca_key              = var.enable_loop_runtime && var.enable_loop_runtime_ca_key && !local.using_external_kms_keys ? { id = module.kms[0].loop_runtime_ca_key_id } : null
   sandbox_filesystems_enabled      = local.isolated_workers != null
   sandbox_filesystems_bucket_id    = module.storage.sandbox_filesystems_bucket_name
   sandbox_worker_service_account   = local.isolated_workers == null ? null : module.gke_isolated_workers_cluster[0].gke_node_service_account_email
@@ -273,6 +275,7 @@ module "gke_loop_bootstrap" {
   deployment_name              = var.deployment_name
   region                       = data.google_client_config.current.region
   runtime_service_account      = module.gke-iam.loop_runtime_service_account
+  sandbox_ca_kms_key           = module.gke-iam.loop_runtime_ca_key_id
   deploy_service_account_email = var.loop_runtime_options.installer_service_account_email != null ? var.loop_runtime_options.installer_service_account_email : var.deploy_service_account_email
   workers                      = local.isolated_workers_output
   options                      = var.loop_runtime_options
