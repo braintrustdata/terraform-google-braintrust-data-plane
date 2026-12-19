@@ -20,6 +20,8 @@ class FakeApi:
         self.secrets = {}
         self.requests = []
         self.pending_worker_checks = 0
+        self.workload_uid = None
+        self.completed_worker_uid = None
 
     def read_secret(self, name, version="latest"):
         values = self.secrets.get(name, [])
@@ -36,7 +38,11 @@ class FakeApi:
 
     def request(self, url, method="GET", body=None, missing=False):
         self.requests.append((url, method, body))
+        if url.endswith("/configmaps/sandbox-rollout") and self.completed_worker_uid:
+            return {"data": {"workload_uid": self.completed_worker_uid}}
         if "/statefulsets/" in url:
+            if missing:
+                return {"metadata": {"uid": self.workload_uid}} if self.workload_uid else None
             ready = self.pending_worker_checks == 0
             self.pending_worker_checks = max(0, self.pending_worker_checks - 1)
             return {"metadata": {"generation": 1}, "spec": {"replicas": 1},
@@ -179,7 +185,7 @@ class BootstrapTests(unittest.TestCase):
                 bootstrap.tls_bundles(api, cfg, Path(directory))
             self.assertEqual(api.secrets[name], [b'{"cert":"incomplete"}'])
 
-    def test_install_waits_for_draining_workers_and_keeps_keys_out_of_helm(self):
+    def test_first_install_waits_for_workers_and_keeps_keys_out_of_helm(self):
         api, cfg = FakeApi(), config()
         api.pending_worker_checks = 1
         api.secrets["projects/test-project/secrets/license"] = [b"test-license"]
@@ -213,6 +219,26 @@ class BootstrapTests(unittest.TestCase):
         self.assertTrue(all("/namespaces/braintrust-sandbox/" in url for url, _ in writes))
         client = next(body for _, body in writes if body["metadata"]["name"] == "sandbox-client-tls")
         self.assertEqual(base64.b64decode(client["data"]["client.key"]), b"client-private-key")
+
+    def test_upgrade_returns_after_chart_apply_when_workers_are_pending(self):
+        api, cfg = FakeApi(), config()
+        api.workload_uid = api.completed_worker_uid = "workers-uid"
+        api.pending_worker_checks = 1
+        bundles = {kind: {"cert": "cert", "key": "key", "ca_cert": "ca"} for kind in ("server", "client")}
+        archive, chart = helm_archive(), b"test-worker-chart"
+        cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
+        cfg["chart_sha256"] = hashlib.sha256(chart).hexdigest()
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(bootstrap, "tls_bundles", return_value=bundles),
+              patch.object(bootstrap.urllib.request, "urlopen", side_effect=[io.BytesIO(archive), io.BytesIO(chart)]),
+              patch.object(bootstrap.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run,
+              patch.object(bootstrap, "wait_for_workers", side_effect=AssertionError) as wait):
+            bootstrap.install(api, cfg, Path(directory))
+
+        wait.assert_not_called()
+        args = run.call_args.args[0]
+        self.assertNotIn("--wait", args)
+        self.assertNotIn("--atomic", args)
 
     def test_chart_checksum_mismatch_prevents_helm_execution(self):
         cfg, archive = config(), helm_archive()
