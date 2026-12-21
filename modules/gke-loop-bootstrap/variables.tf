@@ -1,4 +1,12 @@
 variable "deployment_name" { type = string }
+variable "project" {
+  type = object({
+    id     = string
+    number = string
+  })
+  default     = null
+  description = "Project identity from the caller. Null reads provider metadata. Supply the object when upstream changes defer this module's data reads; its attributes may be unknown until apply."
+}
 variable "region" { type = string }
 variable "endpoint" { type = string }
 variable "deploy_service_account_email" {
@@ -50,4 +58,10 @@ variable "options" {
     condition     = var.options.worker_helm_values == "" || can(keys(yamldecode(var.options.worker_helm_values)))
     error_message = "Worker Helm values must be valid YAML."
   }
+}
+
+variable "drain_on_destroy" {
+  type        = bool
+  default     = false
+  description = "Drain and uninstall Sandbox Service before removing the bootstrap job."
 }
