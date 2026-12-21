@@ -87,7 +87,7 @@ class BootstrapTests(unittest.TestCase):
         api, cfg = Mock(), config()
         cfg["node_pool_name"] = "replacement-pool"
         bundles = {key: {"cert": key} for key in ("server", "client")}
-        values = bootstrap.worker_values(cfg, bundles, False)
+        values = bootstrap.worker_values(cfg, bundles, None)
         self.assertEqual(values["workerNodeSelector"], {"cloud.google.com/gke-nodepool": "replacement-pool"})
         controller = {"spec": {"template": {"spec": {"containers": [
             {"name": "worker-controller", "args": ["--configuration-revision=5"]}
