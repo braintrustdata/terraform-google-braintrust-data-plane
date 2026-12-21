@@ -56,6 +56,16 @@ override does not change that chart. Defaults in `VERSIONS.json` are updated wit
 data-plane releases, not automatically with every primary chart release.
 `brainstore_license_secret_name` defaults to `brainstore-license-key`; set it to an
 empty string to omit worker telemetry license lookup.
+To rotate the license, set `loop_runtime_options.brainstore_license_secret_version`
+to the new Secret Manager version and apply. The installer reads that version
+inside Cloud Run and rolls workers through their existing drain path when the
+license changes. The default `latest` is read whenever the installer runs.
+
+The first apply with license rotation support can roll workers even if the
+license is unchanged. Before that apply or a rotation, allow one extra node
+beyond the current workers in `gke_isolated_workers.total_max_node_count` and
+verify that the worker zones have quota and capacity for it. The controller
+starts the spare before draining a worker, and each worker needs its own node.
 
 ### Retrying a failed install
 
