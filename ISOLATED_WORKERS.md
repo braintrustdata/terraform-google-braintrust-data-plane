@@ -89,6 +89,8 @@ For a compatible services release and primary Helm chart, set
 after the worker Node is deleted. Terraform grants the runtime identity
 `roles/container.clusterViewer` at project scope for the GKE DNS endpoint.
 The worker chart grants Kubernetes RBAC to get Nodes in the worker cluster.
+When turning recovery off, upgrade the primary Helm release with the new Loop
+values so it clears the previously configured recovery endpoint and auth.
 
 ### Retrying a failed install
 

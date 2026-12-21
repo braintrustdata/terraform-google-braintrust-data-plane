@@ -12,12 +12,10 @@ locals {
           sourceRanges = var.workers.loop_egress.source_ranges
         }
         clientTlsSecret = "${google_secret_manager_secret.tls["client"].id}/versions/latest"
-        },
-        local.config.sandbox_image == null ? {} : { image = local.config.sandbox_image },
-        var.options.worker_node_recovery ? {
-          kubernetesApiUrl = var.endpoint
-          kubernetesAuth   = "gke"
-      } : {})
+        # Empty values clear recovery settings retained by Helm on upgrade.
+        kubernetesApiUrl = var.options.worker_node_recovery ? var.endpoint : ""
+        kubernetesAuth   = var.options.worker_node_recovery ? "gke" : ""
+      }, local.config.sandbox_image == null ? {} : { image = local.config.sandbox_image })
     }
   })
 }

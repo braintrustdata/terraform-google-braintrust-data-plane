@@ -50,8 +50,8 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       local.config.chart_sha256 == "df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03" &&
       yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image == local.config.sandbox_image &&
       local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6" &&
-      !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl) &&
-      !can(yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesAuth) &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl == "" &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesAuth == "" &&
       startswith(google_cloud_run_v2_job.install.run_execution_token, "r") &&
       length(google_service_account.installer) == 1 &&
       google_cloud_run_v2_job.install.template[0].template[0].service_account == google_service_account.installer[0].email
