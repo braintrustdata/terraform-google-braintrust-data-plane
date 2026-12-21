@@ -72,6 +72,12 @@ to the new Secret Manager version and apply. The installer reads that version
 inside Cloud Run and rolls workers through their existing drain path when the
 license changes. The default `latest` is read whenever the installer runs.
 
+The first apply with license rotation support can roll workers even if the
+license is unchanged. Before that apply or a rotation, allow one extra node
+beyond the current workers in `gke_isolated_workers.total_max_node_count` and
+verify that the worker zones have quota and capacity for it. The controller
+starts the spare before draining a worker, and each worker needs its own node.
+
 ### Retrying a failed install
 
 A failed installer execution blocks ready outputs, even if Cloud Run accepted
@@ -353,6 +359,14 @@ To keep Loop after interrupting removal, set `enable_loop_runtime = true` and
 apply with `-replace='module.gke_loop_bootstrap[0].terraform_data.execution'`.
 This reruns installation and restores the configured worker capacity.
 Standalone isolated-worker configurations retain their existing behavior.
+
+The installer waits up to 40 minutes. Sandbox Service v2.29.0 can forcibly
+retire a worker after its 15-minute drain deadline without confirming a
+checkpoint, which can lose local edits since the last saved checkpoint. To make
+teardown stop if workers cannot drain, add `SANDBOX_SERVICE_WORKER_DRAIN_TIMEOUT_SECONDS`
+with `value: "0"` to the `controller.env` list in
+`loop_runtime_options.worker_helm_values`. Apply with Loop still enabled before
+disabling it.
 
 The Terraform runner needs an authenticated `gcloud` with permission to execute
 the installer job with overrides and wait for its result. Use the deployment
