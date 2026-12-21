@@ -61,6 +61,12 @@ to the new Secret Manager version and apply. The installer reads that version
 inside Cloud Run and rolls workers through their existing drain path when the
 license changes. The default `latest` is read whenever the installer runs.
 
+The first apply with license rotation support can roll workers even if the
+license is unchanged. Before that apply or a rotation, allow one extra node
+beyond the current workers in `gke_isolated_workers.total_max_node_count` and
+verify that the worker zones have quota and capacity for it. The controller
+starts the spare before draining a worker, and each worker needs its own node.
+
 ### Retrying a failed install
 
 A failed installer execution blocks ready outputs, even if Cloud Run accepted
