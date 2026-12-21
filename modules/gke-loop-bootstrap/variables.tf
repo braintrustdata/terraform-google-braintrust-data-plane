@@ -9,6 +9,11 @@ variable "project" {
 }
 variable "region" { type = string }
 variable "endpoint" { type = string }
+variable "worker_dependencies" {
+  type        = any
+  default     = []
+  description = "Infrastructure the installer requires for setup and drain. Pass resource or module references to preserve their lifecycle ordering."
+}
 variable "deploy_service_account_email" {
   type        = string
   default     = null

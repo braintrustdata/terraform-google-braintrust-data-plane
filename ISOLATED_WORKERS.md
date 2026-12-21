@@ -52,11 +52,17 @@ checked-in compatibility bundles. Bootstrap prewarms
 the default sandbox size unless you supply `prewarmTemplates` in
 `worker_helm_values`.
 
-Use `loop_runtime.helm_chart_version` from the infrastructure output as the
-primary Helm version. In an app root that reads Terraform remote state, set
-`helm_chart_version = data.terraform_remote_state.infra.outputs.loop_runtime.helm_chart_version`
-and pass the same `loop_runtime` output. Apply infrastructure before the app
-when changing the chart version.
+For separate Terraform roots, set `loop_runtime_options.helm_chart_version`
+from a variable in the infrastructure root and export that same variable as
+`helm_chart_version`. In the app root, read the pin and the optional Loop
+configuration separately so the app can still plan after Loop is removed.
+
+```hcl
+helm_chart_version = data.terraform_remote_state.infra.outputs.helm_chart_version
+loop_runtime       = try(data.terraform_remote_state.infra.outputs.loop_runtime, null)
+```
+
+Apply infrastructure before the app when changing the chart version.
 
 The existing `services_version` override remains available for deliberate pins.
 A pinned services release uses its own bundle if it is published in the selected

@@ -163,7 +163,10 @@ resource "google_cloud_run_v2_job" "install" {
     create = "60m"
     update = "60m"
   }
+  # Keep worker infrastructure and access until the drain job succeeds without
+  # making release metadata reads wait on infrastructure changes.
   depends_on = [
+    var.worker_dependencies,
     google_project_service.bootstrap,
     google_project_iam_member.installer_cluster,
     google_project_iam_member.license,
