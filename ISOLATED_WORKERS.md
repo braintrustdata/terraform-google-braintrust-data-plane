@@ -339,6 +339,14 @@ apply with `-replace='module.gke_loop_bootstrap[0].terraform_data.execution'`.
 This reruns installation and restores the configured worker capacity.
 Standalone isolated-worker configurations retain their existing behavior.
 
+The installer waits up to 40 minutes. Sandbox Service v2.29.0 can forcibly
+retire a worker after its 15-minute drain deadline without confirming a
+checkpoint, which can lose local edits since the last saved checkpoint. To make
+teardown stop if workers cannot drain, set
+`controller.env.SANDBOX_SERVICE_WORKER_DRAIN_TIMEOUT_SECONDS: "0"` in
+`loop_runtime_options.worker_helm_values` and apply with Loop still enabled
+before disabling it.
+
 The Terraform runner needs an authenticated `gcloud` with permission to execute
 the installer job with overrides and wait for its result. Use the deployment
 principal, or an identity with the corresponding Cloud Run permissions.
