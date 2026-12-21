@@ -16,6 +16,9 @@ import urllib.parse
 import urllib.request
 
 
+NODE_POOL_LABEL = "cloud.google.com/gke-nodepool"
+
+
 class Api:
     def __init__(self):
         self.token = None
@@ -157,7 +160,7 @@ def worker_values(config, bundles, license_key):
         "filesystemRetention": True, "checkpointStore": config["checkpoint_store"],
     }
     if config["node_pool_name"]:
-        values["workerNodeSelector"] = {"cloud.google.com/gke-nodepool": config["node_pool_name"]}
+        values["workerNodeSelector"] = {NODE_POOL_LABEL: config["node_pool_name"]}
     if config["sandbox_image"] and "prewarmTemplates" not in config["overrides"]:
         values["prewarmTemplates"] = [{
             "image": config["sandbox_image"],
@@ -177,10 +180,43 @@ def worker_values(config, bundles, license_key):
     return values
 
 
+def worker_statefulset_url(config):
+    return f"{config['endpoint']}/apis/apps/v1/namespaces/{config['namespace']}/statefulsets/sandbox-service"
+
+
+def worker_rollout_observation(api, config):
+    url = f"{config['endpoint']}/api/v1/namespaces/{config['namespace']}/configmaps/sandbox-rollout"
+    return (api.request(url, missing=True) or {}).get("data", {})
+
+
+def can_upgrade_async(api, config):
+    observation = worker_rollout_observation(api, config)
+    completed_uid = observation.get("workload_uid")
+    if not completed_uid:
+        return False
+    workload = api.request(worker_statefulset_url(config), missing=True)
+    if workload is None or workload["metadata"]["uid"] != completed_uid:
+        return False
+    pool_name = config["node_pool_name"]
+    if not pool_name:
+        return True
+
+    # A retry can see the new selector while the controller is still draining the old pool.
+    pod_spec = workload["spec"]["template"]["spec"]
+    status = workload.get("status", {})
+    completed_revision = observation.get("revision")
+    return (
+        pod_spec.get("nodeSelector", {}).get(NODE_POOL_LABEL) == pool_name
+        and status.get("observedGeneration", 0) >= workload["metadata"]["generation"]
+        and bool(completed_revision)
+        and completed_revision == status.get("updateRevision")
+        and observation.get("replicas") == str(workload["spec"]["replicas"])
+    )
+
+
 def wait_for_workers(api, config, deadline):
     # Helm skips readiness for OnDelete StatefulSets; the worker controller owns replacement.
     base = f"{config['endpoint']}/apis/apps/v1/namespaces/{config['namespace']}"
-    rollout = f"{config['endpoint']}/api/v1/namespaces/{config['namespace']}/configmaps/sandbox-rollout"
     configuration_revision = None
     if config["node_pool_name"]:
         deployment = api.request(f"{base}/deployments/sandbox-worker-controller")
@@ -188,7 +224,7 @@ def wait_for_workers(api, config, deadline):
         args = next(container["args"] for container in containers if container["name"] == "worker-controller")
         configuration_revision = next(arg.partition("=")[2] for arg in args if arg.startswith("--configuration-revision="))
     while True:
-        workload = api.request(f"{base}/statefulsets/sandbox-service")
+        workload = api.request(worker_statefulset_url(config))
         status, replicas = workload.get("status", {}), workload["spec"]["replicas"]
         capacity_ready = replicas == 0 if config["replicas"] == 0 else replicas >= config["replicas"]
         if (status.get("observedGeneration", 0) >= workload["metadata"]["generation"]
@@ -198,7 +234,7 @@ def wait_for_workers(api, config, deadline):
                 return
             # The controller publishes this for the new revision after draining old
             # workers and discovering the retained workers.
-            observation = (api.request(rollout, missing=True) or {}).get("data", {})
+            observation = worker_rollout_observation(api, config)
             if (observation.get("workload_uid") == workload["metadata"]["uid"]
                     and observation.get("revision") == status["updateRevision"]
                     and observation.get("configuration_revision") == configuration_revision
@@ -335,16 +371,19 @@ def install(api, config, directory):
     chart.write_bytes(archive)
     overrides = private_file(directory / "overrides.json", json.dumps(config["overrides"]))
     managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key)))
-    print("Installing worker chart and waiting for readiness", flush=True)
+    wait_for_readiness = not can_upgrade_async(api, config)
+    print("Applying Sandbox Service chart", flush=True)
+    readiness_args = ["--wait", "--atomic"] if wait_for_readiness else []
     # Filesystem-preserving replacement can spend 30 minutes draining a worker.
     deadline = time.monotonic() + 2400
     result = subprocess.run([str(helm), "upgrade", "--install", "sandbox-service", str(chart), "--namespace", namespace,
-                             "--values", overrides, "--values", managed, "--wait", "--atomic", "--timeout", "2400s", "--history-max", "5"],
+                             "--values", overrides, "--values", managed, *readiness_args, "--timeout", "2400s", "--history-max", "5"],
                             env={**os.environ, "KUBECONFIG": kubeconfig}, capture_output=True)
     if result.returncode:
         raise RuntimeError(f"Worker chart installation failed (exit {result.returncode}); inspect worker rollout events")
-    wait_for_workers(api, config, deadline)
-    print("Loop workers installed; TLS retained in Secret Manager")
+    if wait_for_readiness:
+        wait_for_workers(api, config, deadline)
+    print("Sandbox Service chart applied; TLS retained in Secret Manager")
 
 
 def main():

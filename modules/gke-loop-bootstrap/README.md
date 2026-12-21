@@ -45,6 +45,10 @@ Cloud SQL Proxy and organization settings remain in your primary Helm values.
 Use `options` for worker image, capacity and Helm overrides, as described in the
 [Loop configuration guide](../../ISOLATED_WORKERS.md#enable-loop).
 
+First installs and managed node pool replacements wait for workers to become
+ready. When the existing pool has a confirmed rollout, routine upgrades return
+after applying the chart and the worker controller finishes in the background.
+
 Failed executions block ready outputs. After fixing the cause, retry with
 `terraform apply -replace=module.loop.terraform_data.execution`; the worker
 cluster and TLS remain in place. See [retrying a failed install](../../ISOLATED_WORKERS.md#retrying-a-failed-install).
