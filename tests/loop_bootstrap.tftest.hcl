@@ -229,7 +229,6 @@ run "explicit_retry_executes_the_same_configuration_again" {
   }
 }
 
-
 run "uses_worker_bundle_from_the_requested_ecr_chart" {
   command = plan
   module { source = "./modules/gke-loop-bootstrap" }
@@ -286,4 +285,14 @@ run "rejects_a_chart_missing_worker_artifacts" {
     values = { status_code = 200, response_body = "{\"version\":\"7.9.0\"}" }
   }
   expect_failures = [terraform_data.execution]
+}
+
+run "license_version_changes_installer_revision" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { brainstore_license_secret_version = "2" } }
+  assert {
+    condition     = local.config.license_version == "2" && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision
+    error_message = "An explicit license version must be passed by reference and trigger the worker installer."
+  }
 }
