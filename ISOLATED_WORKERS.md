@@ -52,11 +52,17 @@ checked-in compatibility bundles. Bootstrap prewarms
 the default sandbox size unless you supply `prewarmTemplates` in
 `worker_helm_values`.
 
-Use `loop_runtime.helm_chart_version` from the infrastructure output as the
-primary Helm version. In an app root that reads Terraform remote state, set
-`helm_chart_version = data.terraform_remote_state.infra.outputs.loop_runtime.helm_chart_version`
-and pass the same `loop_runtime` output. Apply infrastructure before the app
-when changing the chart version.
+For separate Terraform roots, set `loop_runtime_options.helm_chart_version`
+from a variable in the infrastructure root and export that same variable as
+`helm_chart_version`. In the app root, read the pin and the optional Loop
+configuration separately so the app can still plan after Loop is removed.
+
+```hcl
+helm_chart_version = data.terraform_remote_state.infra.outputs.helm_chart_version
+loop_runtime       = try(data.terraform_remote_state.infra.outputs.loop_runtime, null)
+```
+
+Apply infrastructure before the app when changing the chart version.
 
 The existing `services_version` override remains available for deliberate pins.
 A pinned services release uses its own bundle if it is published in the selected
@@ -71,6 +77,12 @@ To rotate the license, set `loop_runtime_options.brainstore_license_secret_versi
 to the new Secret Manager version and apply. The installer reads that version
 inside Cloud Run and rolls workers through their existing drain path when the
 license changes. The default `latest` is read whenever the installer runs.
+
+The first apply with license rotation support can roll workers even if the
+license is unchanged. Before that apply or a rotation, allow one extra node
+beyond the current workers in `gke_isolated_workers.total_max_node_count` and
+verify that the worker zones have quota and capacity for it. The controller
+starts the spare before draining a worker, and each worker needs its own node.
 
 For a compatible services release and primary Helm chart, set
 `loop_runtime_options.worker_node_recovery = true` to let Loop retire placements
@@ -359,6 +371,14 @@ To keep Loop after interrupting removal, set `enable_loop_runtime = true` and
 apply with `-replace='module.gke_loop_bootstrap[0].terraform_data.execution'`.
 This reruns installation and restores the configured worker capacity.
 Standalone isolated-worker configurations retain their existing behavior.
+
+The installer waits up to 40 minutes. Sandbox Service v2.29.0 can forcibly
+retire a worker after its 15-minute drain deadline without confirming a
+checkpoint, which can lose local edits since the last saved checkpoint. To make
+teardown stop if workers cannot drain, add `SANDBOX_SERVICE_WORKER_DRAIN_TIMEOUT_SECONDS`
+with `value: "0"` to the `controller.env` list in
+`loop_runtime_options.worker_helm_values`. Apply with Loop still enabled before
+disabling it.
 
 The Terraform runner needs an authenticated `gcloud` with permission to execute
 the installer job with overrides and wait for its result. Use the deployment

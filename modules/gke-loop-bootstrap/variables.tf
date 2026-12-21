@@ -1,6 +1,19 @@
 variable "deployment_name" { type = string }
+variable "project" {
+  type = object({
+    id     = string
+    number = string
+  })
+  default     = null
+  description = "Project identity from the caller. Null reads provider metadata. Supply the object when upstream changes defer this module's data reads; its attributes may be unknown until apply."
+}
 variable "region" { type = string }
 variable "endpoint" { type = string }
+variable "worker_dependencies" {
+  type        = any
+  default     = []
+  description = "Infrastructure the installer requires for setup and drain. Pass resource or module references to preserve their lifecycle ordering."
+}
 variable "deploy_service_account_email" {
   type        = string
   default     = null
