@@ -14,6 +14,7 @@ variable "runtime_service_account" { type = string }
 variable "workers" {
   type = object({
     checkpoint_store = string
+    node_pool_name   = optional(string)
     discovery = object({
       hostname                     = string
       endpoint                     = string
@@ -34,14 +35,20 @@ variable "workers" {
 }
 variable "options" {
   type = object({
-    services_version               = optional(string)
-    worker_replicas                = optional(number, 1)
-    worker_helm_values             = optional(string, "")
-    brainstore_license_secret_name = optional(string, "brainstore-license-key")
-    control_plane_telemetry        = optional(string, "status,metrics,usage")
+    helm_chart_version                = optional(string, "7.8.0")
+    services_version                  = optional(string)
+    worker_replicas                   = optional(number, 1)
+    worker_helm_values                = optional(string, "")
+    brainstore_license_secret_name    = optional(string, "brainstore-license-key")
+    brainstore_license_secret_version = optional(string, "latest")
+    control_plane_telemetry           = optional(string, "status,metrics,usage")
   })
   default  = {}
   nullable = false
+  validation {
+    condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$", var.options.helm_chart_version))
+    error_message = "Select a published primary Helm chart version, for example 7.8.0."
+  }
   validation {
     condition     = var.options.worker_replicas >= 0 && floor(var.options.worker_replicas) == var.options.worker_replicas
     error_message = "Worker replicas must be a non-negative integer."
@@ -50,4 +57,10 @@ variable "options" {
     condition     = var.options.worker_helm_values == "" || can(keys(yamldecode(var.options.worker_helm_values)))
     error_message = "Worker Helm values must be valid YAML."
   }
+}
+
+variable "drain_on_destroy" {
+  type        = bool
+  default     = false
+  description = "Drain and uninstall Sandbox Service before removing the bootstrap job."
 }

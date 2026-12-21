@@ -27,7 +27,9 @@ class FakeApi:
         values = self.secrets.get(name, [])
         if not values:
             return None
-        return values[-1] if version == "latest" else values[int(version) - 1]
+        if version == "latest":
+            return values[-1]
+        return next(iter(values[int(version) - 1:int(version)]), None)
 
     def write_secret(self, name, value):
         self.secrets.setdefault(name, []).append(value)
@@ -55,9 +57,10 @@ def config():
         "project": "test-project", "endpoint": "https://workers.example.gke.goog", "namespace": "braintrust-sandbox",
         "hostname": "workers.sandbox.example.internal", "checkpoint_store": "gs://test-checkpoints/filesystems",
         "secrets": {key: "projects/test-project/secrets/" + key for key in ("seed", "server", "client")},
-        "replicas": 1, "services_version": "v2.24.0", "dns_args": ["--google-project=test-project"],
+        "replicas": 1, "node_pool_name": None, "services_version": "v2.24.0", "sandbox_image": None,
+        "worker_image": "public.ecr.aws/braintrust/sandbox-service:release-sha", "dns_args": ["--google-project=test-project"],
         "overrides": {"env": [{"name": "CUSTOM_SETTING", "value": "custom"}]},
-        "license_secret": "license", "telemetry": "status,logs", "helm_url": "https://get.helm.sh/test.tgz",
+        "license_secret": "license", "license_version": "latest", "telemetry": "status,logs", "helm_url": "https://get.helm.sh/test.tgz",
         "helm_sha256": "", "chart_url": "https://charts.example/worker.tgz", "chart_sha256": "",
     }
 
@@ -85,6 +88,28 @@ class BootstrapTests(unittest.TestCase):
             bootstrap.wait_for_workers(api, config(), 10)
         self.assertEqual(api.request.call_count, 3)
         self.assertEqual(sleep.call_count, 2)
+
+    def test_pool_rollout_requires_controller_confirmation_for_the_current_revision(self):
+        api, cfg = Mock(), config()
+        cfg["node_pool_name"] = "replacement-pool"
+        bundles = {key: {"cert": key} for key in ("server", "client")}
+        values = bootstrap.worker_values(cfg, bundles, None)
+        self.assertEqual(values["workerNodeSelector"], {"cloud.google.com/gke-nodepool": "replacement-pool"})
+        controller = {"spec": {"template": {"spec": {"containers": [
+            {"name": "worker-controller", "args": ["--configuration-revision=5"]}
+        ]}}}}
+        workload = {
+            "metadata": {"generation": 4, "uid": "workers"},
+            "spec": {"replicas": 1},
+            "status": {"observedGeneration": 4, "replicas": 1, "updatedReplicas": 1, "readyReplicas": 1,
+                       "updateRevision": "replacement-worker"},
+        }
+        observed = {"workload_uid": "workers", "revision": "replacement-worker", "replicas": "1"}
+        api.request.side_effect = [controller, workload, {"data": {**observed, "configuration_revision": "4"}},
+                                   workload, {"data": {**observed, "configuration_revision": "5"}}]
+        with patch.object(bootstrap.time, "sleep") as sleep, patch.object(bootstrap.time, "monotonic", return_value=0):
+            bootstrap.wait_for_workers(api, cfg, 10)
+        sleep.assert_called_once_with(5)
 
     def test_on_delete_rollout_times_out_instead_of_reporting_success(self):
         api = Mock()
@@ -188,7 +213,8 @@ class BootstrapTests(unittest.TestCase):
     def test_first_install_waits_for_workers_and_keeps_keys_out_of_helm(self):
         api, cfg = FakeApi(), config()
         api.pending_worker_checks = 1
-        api.secrets["projects/test-project/secrets/license"] = [b"test-license"]
+        cfg["license_version"] = "1"
+        api.secrets["projects/test-project/secrets/license"] = [b"pinned-license", b"newer-license"]
         bundles = {kind: {"cert": kind + "-cert", "key": kind + "-private-key", "ca_cert": kind + "-peer-ca"} for kind in ("server", "client")}
         archive, chart = helm_archive(), b"test-worker-chart"
         cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
@@ -219,6 +245,85 @@ class BootstrapTests(unittest.TestCase):
         self.assertTrue(all("/namespaces/braintrust-sandbox/" in url for url, _ in writes))
         client = next(body for _, body in writes if body["metadata"]["name"] == "sandbox-client-tls")
         self.assertEqual(base64.b64decode(client["data"]["client.key"]), b"client-private-key")
+        telemetry = next(body for _, body in writes if body["metadata"]["name"] == "sandbox-telemetry")
+        self.assertEqual(base64.b64decode(telemetry["data"]["license-key"]), b"pinned-license")
+
+    def test_missing_pinned_license_fails_before_helm(self):
+        api, cfg = FakeApi(), config()
+        cfg["license_version"] = "2"
+        api.secrets["projects/test-project/secrets/license"] = [b"available-license"]
+        bundles = {kind: {"cert": "cert", "key": "key", "ca_cert": "ca"} for kind in ("server", "client")}
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(bootstrap, "tls_bundles", return_value=bundles),
+              patch.object(bootstrap.subprocess, "run") as helm):
+            with self.assertRaisesRegex(RuntimeError, "configured Brainstore license secret version is unavailable"):
+                bootstrap.install(api, cfg, Path(directory))
+        helm.assert_not_called()
+
+    def test_teardown_restores_capacity_on_drain_failure_and_resumes_zero_replicas(self):
+        cfg, api = config(), Mock()
+        def controller(replicas, revision):
+            return {"metadata": {"resourceVersion": revision}, "spec": {"template": {"spec": {
+                "containers": [{"name": "worker-controller", "args": [f"--replicas={replicas}", "--configuration-revision=2"]}]
+            }}}}
+        api.request.side_effect = [controller(1, "1"), {}, controller(0, "2"), {}]
+        success = subprocess.CompletedProcess([], 0)
+        with (patch.object(bootstrap, "helm_tools", return_value=("helm", "kubeconfig")),
+              patch.object(bootstrap, "wait_for_workers", side_effect=[RuntimeError("busy"), None]) as wait,
+              patch.object(bootstrap.subprocess, "run", return_value=success) as helm):
+            with self.assertRaisesRegex(RuntimeError, "busy"):
+                bootstrap.drain(api, cfg, Path("."))
+            self.assertEqual([call.args[0][1] for call in helm.call_args_list], ["status"])
+            patches = [call.args[2] for call in api.request.call_args_list if len(call.args) > 1]
+            self.assertEqual(patches, [controller(0, "1"), controller(1, "2")])
+            api.request.reset_mock()
+            api.request.side_effect = None
+            api.request.return_value = controller(0, "3")
+            bootstrap.drain(api, cfg, Path("."))
+            api.request.assert_called_once()
+            self.assertEqual(wait.call_args.args[1]["replicas"], 0)
+            self.assertEqual([call.args[0][1] for call in helm.call_args_list], ["status", "status", "uninstall"])
+
+    def test_failed_helm_uninstall_restores_capacity_and_reports_the_reason(self):
+        api = Mock()
+        def controller(replicas, revision):
+            return {"metadata": {"resourceVersion": revision}, "spec": {"template": {"spec": {
+                "containers": [{"name": "worker-controller", "args": [f"--replicas={replicas}"]}]
+            }}}}
+        api.request.side_effect = [controller(1, "1"), {}, controller(0, "2"), {}]
+        success = subprocess.CompletedProcess([], 0)
+        failure = subprocess.CompletedProcess([], 1, stderr="pre-delete hook failed")
+        with (patch.object(bootstrap, "helm_tools", return_value=("helm", "kubeconfig")),
+              patch.object(bootstrap, "wait_for_workers"),
+              patch.object(bootstrap.subprocess, "run", side_effect=[success, failure])):
+            with self.assertRaisesRegex(RuntimeError, "pre-delete hook failed"):
+                bootstrap.drain(api, config(), Path("."))
+        self.assertEqual(api.request.call_args.args[2], controller(1, "2"))
+
+    def test_teardown_requires_absent_release_and_workers_for_a_noop(self):
+        api = Mock()
+        missing = subprocess.CompletedProcess([], 1, stderr="Error: release: not found")
+        with (patch.object(bootstrap, "helm_tools", return_value=("helm", "kubeconfig")),
+              patch.object(bootstrap.subprocess, "run", return_value=missing) as helm):
+            with self.assertRaisesRegex(RuntimeError, "Could not verify"):
+                bootstrap.drain(api, config(), Path("."))
+            api.request.return_value = None
+            bootstrap.drain(api, config(), Path("."))
+            self.assertTrue(all(call.args[0][1] == "status" for call in helm.call_args_list))
+
+    def test_teardown_resumes_a_partial_uninstall_only_after_all_workers_are_gone(self):
+        api = Mock()
+        status = subprocess.CompletedProcess([], 0, stdout='{"info":{"status":"uninstalling"}}')
+        success = subprocess.CompletedProcess([], 0)
+        with (patch.object(bootstrap, "helm_tools", return_value=("helm", "kubeconfig")),
+              patch.object(bootstrap.subprocess, "run", side_effect=[status, status, success]) as helm):
+            api.request.side_effect = [None, None, {"items": [{"metadata": {"name": "sandbox-service-0"}}]}]
+            with self.assertRaisesRegex(RuntimeError, "worker pods are still present"):
+                bootstrap.drain(api, config(), Path("."))
+            helm.assert_called_once()
+            api.request.side_effect = [None, None, {"items": []}]
+            bootstrap.drain(api, config(), Path("."))
+            self.assertIn("--no-hooks", helm.call_args.args[0])
 
     def test_upgrade_returns_after_chart_apply_when_workers_are_pending(self):
         api, cfg = FakeApi(), config()
@@ -253,14 +358,33 @@ class BootstrapTests(unittest.TestCase):
                 bootstrap.install(FakeApi(), cfg, Path(directory))
         run.assert_not_called()
 
+    def test_released_sandbox_image_prewarms_unless_the_caller_supplies_templates(self):
+        cfg = config()
+        cfg["sandbox_image"] = "registry.example/codex-runtime@sha256:test"
+        bundles = {key: {"cert": key} for key in ("server", "client")}
+        values = bootstrap.worker_values(cfg, bundles, None)
+        self.assertEqual(values["prewarmTemplates"][0]["image"], cfg["sandbox_image"])
+        self.assertEqual(values["prewarmTemplates"][0]["resources"], {"vcpu_count": 1, "memory_mib": 2048})
+        cfg["overrides"]["prewarmTemplates"] = []
+        self.assertNotIn("prewarmTemplates", bootstrap.worker_values(cfg, bundles, None))
+
+    def test_license_only_rotation_changes_the_worker_revision(self):
+        cfg = config()
+        bundles = {key: {"cert": key} for key in ("server", "client")}
+        before = bootstrap.worker_values(cfg, bundles, b"old-license")
+        self.assertEqual(bootstrap.worker_values(cfg, bundles, b"old-license"), before)
+        rotated = bootstrap.worker_values(cfg, bundles, b"new-license")
+        self.assertNotEqual(rotated.pop("tlsRevision"), before.pop("tlsRevision"))
+        self.assertEqual(rotated, before)
+
     def test_caller_overrides_cannot_change_managed_capacity_or_image(self):
         cfg = config()
         cfg["replicas"] = 0
         cfg["overrides"].update(image="stale", replicas=10)
         bundles = {key: {"cert": key} for key in ("server", "client")}
-        values = bootstrap.worker_values(cfg, bundles, False)
+        values = bootstrap.worker_values(cfg, bundles, None)
         self.assertEqual(values["replicas"], 0)
-        self.assertEqual(values["image"], "public.ecr.aws/braintrust/sandbox-service:v2.24.0")
+        self.assertEqual(values["image"], cfg["worker_image"])
         self.assertEqual(values["checkpointStore"], cfg["checkpoint_store"])
         self.assertNotIn("env", values)
 
