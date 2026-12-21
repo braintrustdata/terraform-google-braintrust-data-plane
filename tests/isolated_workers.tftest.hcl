@@ -715,6 +715,20 @@ run "loop_flag_provisions_its_dependencies" {
   }
 }
 
+run "bucket_changes_keep_the_existing_loop_execution" {
+  command = plan
+  variables {
+    enable_loop_runtime            = true
+    gcs_additional_allowed_origins = ["https://extra.example.com"]
+  }
+  assert {
+    # Replacing terraform_data.execution makes the execution token unknown in
+    # this plan, even though the worker configuration has not changed.
+    condition     = startswith(module.gke_loop_bootstrap[0].execution_token, "r")
+    error_message = "A bucket-only change must keep the existing, plan-known worker execution token."
+  }
+}
+
 # enable_loop_runtime = false must be able to delete the worker cluster.
 run "disabling_loop_removes_workers_after_drain" {
   command = apply

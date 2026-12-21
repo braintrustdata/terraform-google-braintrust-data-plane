@@ -47,7 +47,9 @@ locals {
 
 data "google_client_config" "current" {}
 
-data "google_project" "current" {}
+data "google_project" "current" {
+  project_id = data.google_client_config.current.project
+}
 
 data "google_compute_subnetwork" "primary_for_isolation" {
   count     = local.isolated_workers == null ? 0 : (!var.create_vpc ? 1 : 0)
@@ -271,8 +273,12 @@ module "gke_loop_bootstrap" {
   source = "./modules/gke-loop-bootstrap"
   count  = var.enable_loop_runtime ? 1 : 0
 
-  deployment_name              = var.deployment_name
-  region                       = data.google_client_config.current.region
+  deployment_name = var.deployment_name
+  region          = data.google_client_config.current.region
+  project = {
+    id     = data.google_project.current.project_id
+    number = data.google_project.current.number
+  }
   runtime_service_account      = module.gke-iam.loop_runtime_service_account
   deploy_service_account_email = var.loop_runtime_options.installer_service_account_email != null ? var.loop_runtime_options.installer_service_account_email : var.deploy_service_account_email
   workers                      = local.isolated_workers_output
@@ -280,6 +286,8 @@ module "gke_loop_bootstrap" {
   endpoint                     = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
   drain_on_destroy             = true
 
+  # Keep these dependencies for teardown. Pass project identity from the caller
+  # so deferred bootstrap data reads do not rerun installation on bucket changes.
   depends_on = [
     module.gke_isolated_workers_pool,
     module.gke_isolated_services_pool,
