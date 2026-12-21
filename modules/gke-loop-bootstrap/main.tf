@@ -1,9 +1,14 @@
-data "google_client_config" "current" {}
+data "google_client_config" "current" {
+  count = var.project == null ? 1 : 0
+}
 data "google_project" "current" {
-  project_id = data.google_client_config.current.project
+  count      = var.project == null ? 1 : 0
+  project_id = data.google_client_config.current[0].project
 }
 
 locals {
+  project_id                = var.project != null ? var.project.id : data.google_project.current[0].project_id
+  project_number            = var.project != null ? var.project.number : data.google_project.current[0].number
   name                      = "${substr(replace(var.deployment_name, "_", "-"), 0, 14)}-${substr(sha256(var.deployment_name), 0, 6)}-loop"
   versions                  = jsondecode(file("${path.module}/VERSIONS.json"))
   installer_service_account = var.deploy_service_account_email != null ? var.deploy_service_account_email : google_service_account.installer[0].email
@@ -13,7 +18,7 @@ locals {
     client = "${split("@", var.runtime_service_account)[0]}-client-tls"
   }
   config = {
-    project          = data.google_project.current.project_id
+    project          = local.project_id
     endpoint         = var.endpoint
     namespace        = var.workers.discovery.external_dns_namespace
     hostname         = var.workers.discovery.hostname
@@ -37,7 +42,7 @@ locals {
 
 resource "google_project_service" "bootstrap" {
   for_each           = toset(["run.googleapis.com", "secretmanager.googleapis.com"])
-  project            = data.google_project.current.project_id
+  project            = local.project_id
   service            = each.value
   disable_on_destroy = false
 }
@@ -50,7 +55,7 @@ resource "google_service_account" "installer" {
 
 resource "google_project_iam_member" "installer_cluster" {
   count   = var.deploy_service_account_email == null ? 1 : 0
-  project = data.google_project.current.project_id
+  project = local.project_id
   role    = "roles/container.admin"
   member  = "serviceAccount:${local.installer_service_account}"
 }
@@ -86,12 +91,12 @@ resource "google_secret_manager_secret_iam_member" "runtime" {
 
 resource "google_project_iam_member" "license" {
   count   = var.options.brainstore_license_secret_name == "" ? 0 : 1
-  project = data.google_project.current.project_id
+  project = local.project_id
   role    = "roles/secretmanager.secretAccessor"
   member  = "serviceAccount:${local.installer_service_account}"
   condition {
     title      = "loop-worker-telemetry-license"
-    expression = "resource.name == 'projects/${data.google_project.current.number}/secrets/${var.options.brainstore_license_secret_name}' || resource.name.startsWith('projects/${data.google_project.current.number}/secrets/${var.options.brainstore_license_secret_name}/versions/')"
+    expression = "resource.name == 'projects/${local.project_number}/secrets/${var.options.brainstore_license_secret_name}' || resource.name.startsWith('projects/${local.project_number}/secrets/${var.options.brainstore_license_secret_name}/versions/')"
   }
 }
 
@@ -115,7 +120,7 @@ resource "terraform_data" "drain_loop_workers" {
 }
 
 resource "google_cloud_run_v2_job" "install" {
-  project             = data.google_project.current.project_id
+  project             = local.project_id
   name                = "${local.name}-setup"
   location            = var.region
   deletion_protection = false
