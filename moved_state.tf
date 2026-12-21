@@ -37,3 +37,8 @@ moved {
   from = terraform_data.drain_loop_workers[0]
   to   = module.gke_loop_bootstrap[0].terraform_data.drain_loop_workers[0]
 }
+
+moved {
+  from = module.gke_loop_bootstrap[0].google_project_iam_member.worker_node_reader[0]
+  to   = module.gke-iam.google_project_iam_member.worker_node_reader[0]
+}

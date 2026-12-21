@@ -123,6 +123,13 @@ resource "google_service_account_iam_binding" "loop_runtime_workload_identity" {
   ]
 }
 
+resource "google_project_iam_member" "worker_node_reader" {
+  count   = var.loop_runtime_enabled && var.worker_node_recovery ? 1 : 0
+  project = google_service_account.loop_runtime[0].project
+  role    = "roles/container.clusterViewer"
+  member  = "serviceAccount:${google_service_account.loop_runtime[0].email}"
+}
+
 resource "google_storage_bucket_iam_member" "loop_runtime_brainstore_gcs_object_admin" {
   count  = var.loop_runtime_enabled ? 1 : 0
   bucket = var.brainstore_gcs_bucket_id

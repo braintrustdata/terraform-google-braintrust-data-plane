@@ -54,6 +54,7 @@ variable "options" {
     brainstore_license_secret_name    = optional(string, "brainstore-license-key")
     brainstore_license_secret_version = optional(string, "latest")
     control_plane_telemetry           = optional(string, "status,metrics,usage")
+    worker_node_recovery              = optional(bool, false)
   })
   default  = {}
   nullable = false
