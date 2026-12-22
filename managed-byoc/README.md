@@ -66,6 +66,10 @@ To add a license for a new deployment:
 2. Add the license key as the first version.
 3. Give the secret ID to the deployment as its license secret name.
 
+The customer creates the secret and its enabled license version through their approved secret workflow. This module grants access; it does not create or ingest license values.
+Exact `license_secrets` must exist before bootstrap apply. A prefix grant does not require matching secrets to exist at that point; the selected secret and an enabled version must exist before data plane deployment.
+Keep values out of Terraform inputs, Terraform-managed secret versions, state, plans, logs, and handoff files. Use a license for the Braintrust application organization selected by the deployment.
+
 ## Resources and access
 
 | Resource | Access |
@@ -82,7 +86,7 @@ To add a license for a new deployment:
 The customer credentials require API, service account, custom role, project IAM, bucket, KMS, and PAM entitlement administration for the declared resources.
 Service Usage and Resource Manager access must exist before the first apply.
 External key projects also require custom role and project IAM access, plus policy access on the selected resources.
-License secrets and external project APIs must already exist.
+Exact license secrets and external project APIs must already exist. Secrets selected through a prefix may be created after bootstrap apply.
 
 [Permissions](PERMISSIONS.md) describes the grants and their limits.
 [Service agents](SERVICE_AGENTS.md) describes API preparation and resource ownership.
