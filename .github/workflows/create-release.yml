@@ -1,3 +1,16 @@
+# Creates a draft release, optionally locking the Braintrust services version first.
+#
+# The workflow runs two jobs in order:
+#
+# 1. lock-versions checks the inputs. With services_version set, it runs ./lock_versions, which pins the Loop worker
+#    version and the Sandbox Service chart digest in modules/gke-loop-bootstrap/VERSIONS.json, and pushes the lock commit
+#    to main with the bot token. It passes the resulting commit to the next job.
+# 2. create-release checks the tag and makes the draft at that commit.
+#
+# If the version check or the lock step fails, no draft exists. Fix the cause and dispatch the workflow again. A dispatch
+# skips the lock step's commit when the versions are unchanged. If `gh release create` fails after it made the draft,
+# delete the draft with `gh release delete <version> --yes`, then dispatch again.
+
 name: Create Release
 
 on:
@@ -7,34 +20,142 @@ on:
         description: 'Terraform module release version (e.g., v1.2.3)'
         required: true
         type: string
+      services_version:
+        description: 'Lock onto Braintrust services version (e.g., v1.2.3). Optional.'
+        required: false
+        type: string
+
+# Two releases at once would race on the lock commit and the tag, so dispatch releases one at a time.
+concurrency:
+  group: create-release
+  cancel-in-progress: false
 
 jobs:
-  create-release:
-    name: Create Release
+  lock-versions:
+    name: Lock versions
     runs-on: ubuntu-latest
     permissions:
-      id-token: write
-      contents: write
+      contents: read
+    outputs:
+      commit: ${{ steps.head.outputs.commit }}
 
     steps:
+      - name: Check the versions
+        env:
+          MODULE_VERSION: ${{ inputs.module_version }}
+          SERVICES_VERSION: ${{ inputs.services_version }}
+        run: |
+          version_pattern='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if ! [[ "$MODULE_VERSION" =~ $version_pattern ]]; then
+            echo "module_version must look like v1.2.3." >&2
+            exit 1
+          fi
+          if [ -n "$SERVICES_VERSION" ] && ! [[ "$SERVICES_VERSION" =~ $version_pattern ]]; then
+            echo "services_version must be empty or look like v1.2.3." >&2
+            exit 1
+          fi
+
+      # The push is the only thing here that needs write access, so nothing else gets the token.
+      - name: Generate GitHub App token
+        if: inputs.services_version != ''
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        id: bot-token
+        with:
+          app-id: ${{ secrets.GH_BOT_APP_ID }}
+          private-key: ${{ secrets.GH_BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: main
+          # The push step passes the bot token to git itself, so it isn't left in .git/config.
+          persist-credentials: false
+
+      - name: Lock Braintrust services version
+        if: inputs.services_version != ''
+        env:
+          SERVICES_VERSION: ${{ inputs.services_version }}
+          BOT_TOKEN: ${{ steps.bot-token.outputs.token }}
+        run: |
+          git config --global user.name "Braintrust Bot"
+          git config --global user.email "braintrust-bot[bot]@users.noreply.github.com"
+          # lock_versions uses only the standard library. Its uv shebang is for running it locally.
+          python3 -I ./lock_versions "$SERVICES_VERSION"
+          git add modules/gke-loop-bootstrap/VERSIONS.json
+          if git diff --cached --quiet; then
+            echo "Braintrust services version is already locked to ${SERVICES_VERSION}; skipping commit."
+            exit 0
+          fi
+          git commit -m "Update Braintrust Services versions to ${SERVICES_VERSION}"
+          # The base64 form of the token isn't masked automatically.
+          credential=$(printf 'x-access-token:%s' "$BOT_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::${credential}"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${credential}" push origin main
+
+      # Runs after the lock step, so the next job uses the commit that step may have just pushed.
+      - name: Record the commit the release comes from
+        id: head
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # Has no checkout, so nothing from the repository runs with the bot token.
+  create-release:
+    name: Create Release
+    needs: lock-versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Fail if the release tag points at a different commit
+        # --target only applies when the tag doesn't exist, so a pre-existing tag on another commit would publish the wrong code.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODULE_VERSION: ${{ inputs.module_version }}
+          COMMIT: ${{ needs.lock-versions.outputs.commit }}
+        run: |
+          # The API lists every tag that starts with the version, so keep only the exact ref.
+          tag=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$MODULE_VERSION" \
+            --jq ".[] | select(.ref == \"refs/tags/${MODULE_VERSION}\") | \"\(.object.type) \(.object.sha)\"")
+          if [ -z "$tag" ]; then
+            exit 0
+          fi
+          object_type=${tag% *}
+          tag_commit=${tag#* }
+          # An annotated tag points at a tag object, which points at the commit.
+          while [ "$object_type" = tag ]; do
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_commit" --jq '"\(.object.type) \(.object.sha)"')
+            object_type=${tag% *}
+            tag_commit=${tag#* }
+          done
+          if [ "$tag_commit" != "$COMMIT" ]; then
+            echo "The tag ${MODULE_VERSION} already points to ${tag_commit}, not ${COMMIT}." >&2
+            exit 1
+          fi
+
       - name: Generate GitHub App token
         uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
         id: bot-token
         with:
           app-id: ${{ secrets.GH_BOT_APP_ID }}
           private-key: ${{ secrets.GH_BOT_APP_PRIVATE_KEY }}
-
-      - name: Checkout code
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          token: ${{ steps.bot-token.outputs.token }}
-          ref: main
+          permission-contents: write
 
       - name: Create GitHub Release
-        run: |
-            gh release create ${{ inputs.module_version }} \
-              --draft \
-              --generate-notes \
-              --title "${{ inputs.module_version }}"
         env:
           GH_TOKEN: ${{ steps.bot-token.outputs.token }}
+          MODULE_VERSION: ${{ inputs.module_version }}
+          SERVICES_VERSION: ${{ inputs.services_version }}
+          COMMIT: ${{ needs.lock-versions.outputs.commit }}
+        run: |
+          release_args=(--repo "$GITHUB_REPOSITORY" --draft --target "$COMMIT" --generate-notes --title "$MODULE_VERSION")
+          if [ -n "$SERVICES_VERSION" ]; then
+            notes_file="$RUNNER_TEMP/release_notes.md"
+            cat > "$notes_file" << EOF
+
+          ## Braintrust Services
+          * Updated the Loop worker defaults to Braintrust Services \`${SERVICES_VERSION}\`
+          EOF
+            release_args+=(--notes-file "$notes_file")
+          fi
+          gh release create "$MODULE_VERSION" "${release_args[@]}"
