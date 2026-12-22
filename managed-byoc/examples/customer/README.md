@@ -8,6 +8,8 @@ The repository root and other examples remain separate data plane entry points.
 
 - The project must belong to a Google Cloud organization. Braintrust does not support projects outside an organization.
 - The tfvars file must contain the numeric ID of that organization in `organization_id`.
+- Billing must be enabled on the project before applying the bootstrap.
+- Use customer-controlled administrator credentials for the declared IAM, API, storage, KMS, and PAM resources. A gcloud CLI login does not by itself select Terraform's Application Default Credentials.
 
 ## Setup
 
@@ -16,7 +18,7 @@ The repository root and other examples remain separate data plane entry points.
 3. Review the project ID, project number, organization ID, and Braintrust bridge identity.
 4. Authenticate with customer-controlled Application Default Credentials.
 5. For remote bootstrap state, copy `backend.tf.example` to `backend.tf`.
-6. If you use that backend, set its existing bucket and prefix.
+6. If you use that backend, set its existing bucket and prefix. Create the bucket separately first if your organization has no suitable backend; see [Bootstrap state backend](#bootstrap-state-backend).
 7. From the repository root, initialize Terraform and create a plan.
 
 ```bash
@@ -48,6 +50,86 @@ The bridge identity controls Braintrust impersonation access and has no default.
 Bootstrap state uses local storage unless you configure a backend.
 A remote backend requires an existing customer bucket.
 The bucket that this module creates stores later data plane state, not this bootstrap state.
+
+## Bootstrap state backend
+
+There are three separate Terraform roots when you provision a new backend:
+
+| Root | What it manages | Where its state lives |
+| --- | --- | --- |
+| Optional backend setup | The bootstrap backend bucket | Local state, or a separately managed organizational backend |
+| This customer bootstrap | Access identities, APIs, state/evidence buckets and keys | Your existing backend, or local state if no backend is configured |
+| Later data plane deployment | GKE and other data plane resources | The state bucket created by this bootstrap |
+
+The bootstrap cannot use a bucket it has yet to create as its own initial backend.
+You can use an existing organizational Terraform backend instead of creating another bucket.
+If you need a new bucket, create a separate directory outside this example and manage it with a separate Terraform root. For example:
+
+```hcl
+terraform {
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "= 8.4.0"
+    }
+  }
+}
+
+variable "project_id" {
+  type = string
+}
+variable "bucket_name" {
+  type = string
+}
+variable "location" {
+  type = string
+}
+
+provider "google" {
+  project = var.project_id
+}
+
+resource "google_storage_bucket" "bootstrap_state" {
+  project                     = var.project_id
+  name                        = var.bucket_name
+  location                    = var.location
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = false
+  deletion_policy             = "ABANDON"
+
+  versioning {
+    enabled = true
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+```
+
+Use a globally unique bucket name, the reviewed project, and a location permitted by your organization.
+Run `terraform init`, then plan and review this separate root before applying it.
+Verify the actual bucket's project, location, uniform access, public access prevention, and versioning.
+Then return here, configure `backend.tf` with that bucket and a unique bootstrap prefix, and initialize the customer bootstrap.
+If Braintrust supplies a generated package with `backend.tf`, create the exact reviewed bucket rather than editing that package's backend coordinates.
+
+This example uses Google-managed encryption. Apply your organization's requirements for encryption, access, recovery, and state backup.
+The backend setup root uses local state unless you give it an independent backend. Protect that state, its backups and saved plans; keep them out of source control and preserve a private backup.
+Do not put the backend setup root's state in the bucket it manages.
+Keep the bucket and its setup state through bootstrap upgrades and teardown. The data plane deployment identity does not need access to this bootstrap backend.
+`prevent_destroy` protects Terraform operations while that configuration is present; it does not prevent direct cloud deletion. `ABANDON` retains the bucket when Terraform relinquishes it.
+
+## License preparation
+
+The customer creates the Brainstore license secret separately; this module manages read access and does not store the license value.
+For `license_secrets`, create each exact secret before bootstrap apply so Terraform can grant access to it.
+For `license_secret_prefix`, the bootstrap grants conditional access before any matching secret exists. You can add secrets later without reapplying the bootstrap.
+Before deploying the data plane, create its selected secret and an enabled version containing the license for the Braintrust application organization.
+The application organization is separate from the cloud project and any deployment-management customer record.
+
+Deliver the value through your approved secret workflow directly to Secret Manager. Keep license values out of tfvars, Terraform-managed secret versions, state, saved plans, logs, and handoff files.
+Supply only the secret reference to Braintrust. See [License secrets](../../README.md#license-secrets) for prefix boundaries and grants.
 
 ## Limits
 
