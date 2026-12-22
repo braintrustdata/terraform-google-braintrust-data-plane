@@ -4,8 +4,12 @@ data "google_project" "current" {
 }
 
 locals {
-  name                      = "${substr(replace(var.deployment_name, "_", "-"), 0, 14)}-${substr(sha256(var.deployment_name), 0, 6)}-loop"
-  versions                  = jsondecode(file("${path.module}/VERSIONS.json"))
+  name     = "${substr(replace(var.deployment_name, "_", "-"), 0, 14)}-${substr(sha256(var.deployment_name), 0, 6)}-loop"
+  versions = jsondecode(file("${path.module}/VERSIONS.json"))
+  # lock_versions pins the worker chart to the release in VERSIONS.json by
+  # digest. The chart is published as X.Y.Z for release vX.Y.Z, and
+  # options.services_version changes only the images, not the chart.
+  chart                     = "oci://public.ecr.aws/braintrust/helm/sandbox-service:${trimprefix(local.versions.services_version, "v")}@${local.versions.chart_digest}"
   installer_service_account = var.deploy_service_account_email != null ? var.deploy_service_account_email : google_service_account.installer[0].email
   secret_ids = {
     seed   = "${local.name}-tls-seed"
@@ -27,8 +31,7 @@ locals {
     secrets          = { for kind, secret in google_secret_manager_secret.tls : kind => secret.id }
     helm_url         = local.versions.helm_url
     helm_sha256      = local.versions.helm_sha256
-    chart_url        = local.versions.chart_url
-    chart_sha256     = local.versions.chart_sha256
+    chart            = local.chart
   }
   command  = ["python3"]
   revision = substr(sha256(jsonencode({ config = local.config, script = filesha256("${path.module}/bootstrap.py"), image = local.versions.image, command = local.command, service_account = local.installer_service_account })), 0, 20)
@@ -96,6 +99,12 @@ resource "google_project_iam_member" "license" {
 
 resource "terraform_data" "execution" {
   triggers_replace = local.revision
+  lifecycle {
+    precondition {
+      condition     = can(regex("^v[0-9]+\\.[0-9]+\\.[0-9]+$", local.versions.services_version)) && can(regex("^sha256:[0-9a-f]{64}$", local.versions.chart_digest))
+      error_message = "modules/gke-loop-bootstrap/VERSIONS.json must pin services_version to vX.Y.Z and chart_digest to a sha256 digest; run ./lock_versions for the release."
+    }
+  }
 }
 
 resource "google_cloud_run_v2_job" "install" {

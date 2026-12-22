@@ -2,7 +2,6 @@
   "image": "docker.io/google/cloud-sdk@sha256:c7bfda100092fb4976fd879ac60afe524f220ccd8e0f0c2cb666f5dd2a7cffda",
   "helm_url": "https://get.helm.sh/helm-v3.22.1-linux-amd64.tar.gz",
   "helm_sha256": "896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea",
-  "chart_url": "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz",
-  "chart_sha256": "df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03",
-  "services_version": "v2.29.0"
+  "services_version": "v2.29.0",
+  "chart_digest": "sha256:607a5068f33c95e30338c4cd02846d735651869455d3c2786357a555e4613bcf"
 }
