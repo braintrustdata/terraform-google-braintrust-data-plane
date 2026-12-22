@@ -132,6 +132,10 @@ A commit without the file implements contract 1.
 | 1 | Initial v2 bootstrap. |
 | 2 | Adds the Loop installer account, `data/permissions/loop-installer.json`, and the `loop_installer_service_account` output. Deployment can grant only Workload Identity on the installer account. It has no IAM `actAs` on any bootstrap account, but it can use the installer account through Workload Identity. |
 | 3 | Adds the `license_secret_prefix` input and output, and the conditional project grants `bt_license_prefix` for Deployment and the Loop installer. |
+| 4 | Factors the shared license prefix check outside the resource-type branches to meet IAM's 12-logical-operator limit. Permissions and outputs stay the same. Readiness must compare the contract 4 expression. |
+
+Contract 3's prefix condition has 13 logical operators; Google rejects both prefix grants during apply. Exact-secret grants are unaffected.
+For an interrupted prefix bootstrap, retain its Terraform state and request a contract 4 package for the same bootstrap after your deployment management system supports that contract. Review the new plan and finish the apply before registering outputs and validating readiness. Do not edit an issued package or add broader license grants manually.
 
 ## Procedure for the retention handoff
 

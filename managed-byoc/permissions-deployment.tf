@@ -182,10 +182,12 @@ locals {
   license_prefix_path    = "projects/${var.project_number}/secrets/${var.license_secret_prefix}"
   license_owned_suffixes = concat(["-postgres-password"], local.loop_secret_suffixes)
   license_version_secret = "resource.name.extract('projects/${var.project_number}/secrets/{secret}/versions/')"
-  license_prefix_condition = join(" || ", [
-    "(resource.type == 'secretmanager.googleapis.com/Secret' && resource.name.startsWith('${local.license_prefix_path}') && !(${join(" || ", [for suffix in local.license_owned_suffixes : "resource.name.endsWith('${suffix}')"])}))",
-    "(resource.type == 'secretmanager.googleapis.com/SecretVersion' && resource.name.startsWith('${local.license_prefix_path}') && !(${join(" || ", [for suffix in local.license_owned_suffixes : "${local.license_version_secret}.endsWith('${suffix}')"])}))",
-  ])
+  # IAM permits at most 12 logical operators in one condition. Factoring the
+  # shared prefix check out of the two resource-type branches uses 12, not 13.
+  license_prefix_condition = "resource.name.startsWith('${local.license_prefix_path}') && (${join(" || ", [
+    "(resource.type == 'secretmanager.googleapis.com/Secret' && !(${join(" || ", [for suffix in local.license_owned_suffixes : "resource.name.endsWith('${suffix}')"])}))",
+    "(resource.type == 'secretmanager.googleapis.com/SecretVersion' && !(${join(" || ", [for suffix in local.license_owned_suffixes : "${local.license_version_secret}.endsWith('${suffix}')"])}))",
+  ])})"
   license_role_projects = toset(concat(values(local.license_secret_projects), local.license_prefix_enabled ? [var.project_id] : []))
 }
 
