@@ -11,6 +11,13 @@ The repository root and other examples remain separate data plane entry points.
 - Billing must be enabled on the project before applying the bootstrap.
 - Use customer-controlled administrator credentials for the declared IAM, API, storage, KMS, and PAM resources. A gcloud CLI login does not by itself select Terraform's Application Default Credentials.
 
+Before `terraform init`, verify that your chosen credential source can refresh its credentials.
+For the ADC setup below, run `gcloud auth application-default print-access-token >/dev/null`.
+If reauthentication is required, run `gcloud auth application-default login`, then repeat the check.
+An account marked `ACTIVE` by `gcloud auth list` only identifies the selected CLI account; it does not prove that its session or the separate ADC session can refresh.
+If your Terraform wrapper uses a short-lived token from `gcloud auth print-access-token --account=ACCOUNT` instead, verify that exact account and stop the wrapper if refresh fails or returns an empty token.
+Keep tokens out of command output and files, and do not silently fall back to another credential source.
+
 ## Setup
 
 1. Obtain the repository revision and customer tfvars file from Braintrust.
