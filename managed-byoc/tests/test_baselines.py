@@ -18,7 +18,7 @@ class BaselineTests(unittest.TestCase):
 
     def test_contract_version(self):
         contract = json.loads((ROOT / "data" / "contract.json").read_text())
-        self.assertEqual(contract, {"contract": 4})
+        self.assertEqual(contract, {"contract": 5})
 
     def test_customer_root_forwards_all_inputs(self):
         repository = ROOT.parent

@@ -184,6 +184,33 @@ run "workload_roles_and_grants" {
   }
 }
 
+run "gke_dns_and_lifecycle_name_boundaries" {
+  command = plan
+
+  assert {
+    condition     = google_project_iam_member.deployment["gke"].condition[0].expression == "(resource.name.startsWith(\"projects/customer-project/locations/us-central1/clusters/customer-\") || resource.name.startsWith(\"projects/123456789012/locations/us-central1/clusters/customer-\"))"
+    error_message = "GKE grants must match the project ID for lifecycle and the project number for DNS connect, with the same region and cluster prefix."
+  }
+
+  assert {
+    condition = alltrue([for test in [
+      { resource = "projects/customer-project/locations/us-central1/clusters/customer-gke-autopilot", allowed = true },
+      { resource = "projects/123456789012/locations/us-central1/clusters/customer-gke-autopilot", allowed = true },
+      { resource = "projects/customer-project/locations/us-central1/clusters/customer-gke-isolated-workers", allowed = true },
+      { resource = "projects/123456789012/locations/us-central1/clusters/customer-gke-isolated-workers", allowed = true },
+      { resource = "projects/other-project/locations/us-central1/clusters/customer-gke-autopilot", allowed = false },
+      { resource = "projects/999999999999/locations/us-central1/clusters/customer-gke-autopilot", allowed = false },
+      { resource = "projects/123456789012/locations/us-east1/clusters/customer-gke-autopilot", allowed = false },
+      { resource = "projects/customer-project/locations/us-central1/clusters/customer2-gke-autopilot", allowed = false },
+      { resource = "projects/123456789012/locations/us-central1/clusters/unrelated-gke-autopilot", allowed = false },
+      { resource = "projects/123456789012/zones/us-central1-a/clusters/customer-gke-autopilot", allowed = false },
+      ] : test.allowed == anytrue([
+        for prefix in regexall("resource\\.name\\.startsWith\\(\"([^\"]+)\"\\)", google_project_iam_member.deployment["gke"].condition[0].expression) : startswith(test.resource, prefix[0])
+    ])])
+    error_message = "Supporting DNS project numbers must preserve the project, region, deployment prefix, and regional-cluster boundaries."
+  }
+}
+
 run "name_conditions_off" {
   command = plan
 
@@ -432,6 +459,13 @@ run "long_deployment_name_matches_shortened_names" {
   command = plan
   variables {
     deployment_name = "customer-europe-west-production-data-plane"
+  }
+  assert {
+    condition = alltrue([for project in ["customer-project", "123456789012"] :
+      strcontains(google_project_iam_member.deployment["gke"].condition[0].expression, "projects/${project}/locations/us-central1/clusters/customer-eur-${substr(sha256("customer-europe-west-production-data-plane"), 0, 6)}-gke-isolated-workers") &&
+      strcontains(google_project_iam_member.deployment["gke"].condition[0].expression, "projects/${project}/locations/us-central1/clusters/customer-europe-west-production-data-plane-")
+    ])
+    error_message = "Both project aliases must retain the primary and shortened isolated-worker cluster prefixes."
   }
   assert {
     condition = (

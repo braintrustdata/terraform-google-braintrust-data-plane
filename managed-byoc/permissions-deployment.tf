@@ -69,10 +69,12 @@ locals {
     keys  = ["projects/${var.project_id}/locations/${var.region}/keyRings/${local.name_prefix}"]
     sql   = ["projects/${var.project_id}/instances/${local.name_prefix}"]
     redis = ["projects/${var.project_id}/locations/${var.region}/instances/${local.name_prefix}"]
-    gke = [
-      "projects/${var.project_id}/locations/${var.region}/clusters/${local.name_prefix}",
-      "projects/${var.project_id}/locations/${var.region}/clusters/${local.isolated_cluster_prefix}-gke-isolated-workers",
-    ]
+    # Cluster lifecycle requests use the project ID. The IAM-authenticated DNS
+    # endpoint checks container.clusters.connect with the numeric project path.
+    gke = flatten([for project in [var.project_id, var.project_number] : [
+      "projects/${project}/locations/${var.region}/clusters/${local.name_prefix}",
+      "projects/${project}/locations/${var.region}/clusters/${local.isolated_cluster_prefix}-gke-isolated-workers",
+    ]])
     network = flatten([for prefix in distinct([local.name_prefix, local.short_prefix]) : [
       "projects/${var.project_id}/global/networks/${prefix}",
       "projects/${var.project_id}/regions/${var.region}/subnetworks/${prefix}",
