@@ -476,14 +476,18 @@ run "license_prefix_grants" {
       google_project_iam_member.license_prefix[0].condition[0].title == "bt_license_prefix" &&
       google_project_iam_member.loop_installer_license_prefix[0].condition[0].title == "bt_license_prefix" &&
       google_project_iam_member.license_prefix[0].condition[0].expression == google_project_iam_member.loop_installer_license_prefix[0].condition[0].expression &&
-      google_project_iam_member.license_prefix[0].condition[0].expression == join(" || ", [
-        "(resource.type == 'secretmanager.googleapis.com/Secret' && resource.name.startsWith('projects/123456789012/secrets/braintrust-license-') && !(resource.name.endsWith('-postgres-password') || resource.name.endsWith('-tls-seed') || resource.name.endsWith('-server-tls') || resource.name.endsWith('-client-tls')))",
-        "(resource.type == 'secretmanager.googleapis.com/SecretVersion' && resource.name.startsWith('projects/123456789012/secrets/braintrust-license-') && !(resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-postgres-password') || resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-tls-seed') || resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-server-tls') || resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-client-tls')))",
-      ]) &&
+      google_project_iam_member.license_prefix[0].condition[0].expression == "resource.name.startsWith('projects/123456789012/secrets/braintrust-license-') && (${join(" || ", [
+        "(resource.type == 'secretmanager.googleapis.com/Secret' && !(resource.name.endsWith('-postgres-password') || resource.name.endsWith('-tls-seed') || resource.name.endsWith('-server-tls') || resource.name.endsWith('-client-tls')))",
+        "(resource.type == 'secretmanager.googleapis.com/SecretVersion' && !(resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-postgres-password') || resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-tls-seed') || resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-server-tls') || resource.name.extract('projects/123456789012/secrets/{secret}/versions/').endsWith('-client-tls')))",
+      ])})" &&
       length(google_secret_manager_secret_iam_member.license) == 0 &&
       output.bootstrap.license_secret_prefix == "braintrust-license-"
     )
     error_message = "The prefix grant must give Deployment and the Loop installer the license role on secrets under the prefix, in the project number form, without module-owned secrets."
+  }
+  assert {
+    condition     = length(regexall("&&|\\|\\||!", google_project_iam_member.license_prefix[0].condition[0].expression)) <= 12
+    error_message = "IAM rejects a license prefix condition with more than 12 logical operators."
   }
 }
 
