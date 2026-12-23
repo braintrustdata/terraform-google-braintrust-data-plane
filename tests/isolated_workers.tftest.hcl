@@ -53,12 +53,12 @@ override_data {
 
 override_data {
   target = module.gke_loop_bootstrap[0].data.http.chart_manifest[0]
-  values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:20e9e2798cdf791c620bb0552c6cfe31478fadb23b4f1085343ace60dd9339e1\"}}" }
+  values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:cccfdbe5c143b15c9faf277026513b88abedc01a2121329d9bf356a8ab81bd62\"}}" }
 }
 
 override_data {
   target = module.gke_loop_bootstrap[0].data.http.chart_config[0]
-  values = { status_code = 200, response_body = "{\"version\":\"7.8.1\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.29.0\\\",\\\"worker_chart_url\\\":\\\"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz\\\",\\\"worker_chart_sha256\\\":\\\"df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6\\\",\\\"runtime_tag\\\":\\\"v2.29.0\\\",\\\"sandbox_ca_kms\\\":true}\"}}" }
+  values = { status_code = 200, response_body = "{\"version\":\"7.8.1\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.29.0\\\",\\\"worker_chart_url\\\":\\\"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz\\\",\\\"worker_chart_sha256\\\":\\\"df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6\\\",\\\"runtime_tag\\\":\\\"v2.29.0\\\",\\\"sandbox_ca_kms\\\":true,\\\"worker_node_recovery\\\":true}\"}}" }
 }
 
 run "disabled_by_default" {
@@ -723,16 +723,17 @@ run "loop_flag_provisions_its_dependencies" {
   variables {
     enable_loop_runtime        = true
     enable_loop_runtime_ca_key = true
-    loop_runtime_options       = { helm_chart_version = "7.8.1" }
+    loop_runtime_options       = { helm_chart_version = "7.8.1", worker_node_recovery = true }
   }
   assert {
     condition = (
       output.loop_runtime_ca_key_id != null &&
       output.loop_runtime_ca_key_id == module.kms[0].loop_runtime_ca_key_id &&
       output.loop_runtime_ca_key_id != module.kms[0].kms_key_id &&
-      yamldecode(output.loop_runtime_helm_values_yaml).loopRuntime.sandbox.caKmsKey == output.loop_runtime_ca_key_id
+      yamldecode(output.loop_runtime_helm_values_yaml).loopRuntime.sandbox.caKmsKey == output.loop_runtime_ca_key_id &&
+      yamldecode(output.loop_runtime_helm_values_yaml).loopRuntime.sandbox.kubernetesAuth == "gke"
     )
-    error_message = "Loop Runtime must receive a wrapping key distinct from the deployment infrastructure key."
+    error_message = "Loop Runtime must receive a dedicated CA key alongside its GKE recovery configuration."
   }
   assert {
     condition = (
@@ -772,7 +773,7 @@ run "bucket_changes_keep_the_existing_loop_execution" {
   variables {
     enable_loop_runtime            = true
     enable_loop_runtime_ca_key     = true
-    loop_runtime_options           = { helm_chart_version = "7.8.1" }
+    loop_runtime_options           = { helm_chart_version = "7.8.1", worker_node_recovery = true }
     gcs_additional_allowed_origins = ["https://extra.example.com"]
   }
   assert {
