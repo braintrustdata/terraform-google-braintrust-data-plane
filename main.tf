@@ -282,7 +282,7 @@ module "gke_loop_bootstrap" {
     number = data.google_project.current.number
   }
   runtime_service_account      = module.gke-iam.loop_runtime_service_account
-  sandbox_ca_kms_key           = module.gke-iam.loop_runtime_ca_key_id
+  sandbox_ca_kms_key           = var.enable_loop_runtime_ca_key ? { id = module.gke-iam.loop_runtime_ca_key_id } : null
   deploy_service_account_email = var.loop_runtime_options.installer_service_account_email != null ? var.loop_runtime_options.installer_service_account_email : var.deploy_service_account_email
   workers                      = local.isolated_workers_output
   options                      = var.loop_runtime_options

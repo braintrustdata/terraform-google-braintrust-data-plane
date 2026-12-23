@@ -12,7 +12,9 @@ locals {
           sourceRanges = var.workers.loop_egress.source_ranges
         }
         clientTlsSecret = "${google_secret_manager_secret.tls["client"].id}/versions/latest"
-      }, local.config.sandbox_image == null ? {} : { image = local.config.sandbox_image }, var.sandbox_ca_kms_key == null ? {} : { caKmsKey = var.sandbox_ca_kms_key })
+        # Clear the value when Helm reuses settings from a previous release.
+        caKmsKey = var.sandbox_ca_kms_key == null ? "" : var.sandbox_ca_kms_key.id
+      }, local.config.sandbox_image == null ? {} : { image = local.config.sandbox_image })
     }
   })
 }

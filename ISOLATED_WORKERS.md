@@ -85,9 +85,14 @@ verify that the worker zones have quota and capacity for it. The controller
 starts the spare before draining a worker, and each worker needs its own node.
 
 With module-managed KMS keys, set `enable_loop_runtime_ca_key = true` to provision
-the optional sandbox CA key.
-Apply the generated Helm overlay with a chart supporting
-`loopRuntime.sandbox.caKmsKey` and a compatible Loop Runtime.
+the optional sandbox CA key. Select a primary Helm chart that advertises
+`loopRuntime.sandbox.caKmsKey` support in its release metadata, then apply the
+generated Helm overlay.
+
+Keep the key and access while any retained checkpoints still need it. To turn
+it off, clear `loopRuntime.sandbox.caKmsKey` in the primary Helm release before
+disabling `enable_loop_runtime_ca_key`. Subsequent generated overlays keep the
+value empty, including on Helm upgrades that reuse prior values.
 
 ### Retrying a failed install
 
