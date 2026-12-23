@@ -50,6 +50,8 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       local.config.chart_sha256 == "df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03" &&
       yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image == local.config.sandbox_image &&
       local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6" &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl == "" &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesAuth == "" &&
       startswith(google_cloud_run_v2_job.install.run_execution_token, "r") &&
       length(google_service_account.installer) == 1 &&
       google_cloud_run_v2_job.install.template[0].template[0].service_account == google_service_account.installer[0].email
@@ -257,7 +259,7 @@ run "ca_key_rejects_an_old_primary_chart" {
 run "uses_worker_bundle_from_the_requested_ecr_chart" {
   command = plan
   module { source = "./modules/gke-loop-bootstrap" }
-  variables { options = { helm_chart_version = "7.7.0-rc.1" } }
+  variables { options = { helm_chart_version = "7.7.0-rc.1", worker_node_recovery = true } }
   override_data {
     target = data.http.registry_token[0]
     values = { status_code = 200, response_body = "{\"token\":\"public-token\"}" }
@@ -280,6 +282,14 @@ run "uses_worker_bundle_from_the_requested_ecr_chart" {
       yamldecode(output.helm_values_yaml).loopRuntime.image.tag == "v2.27.0-rc.1"
     )
     error_message = "The ECR chart must select the worker artifacts and runtime tag."
+  }
+  assert {
+    condition = (
+      local.config.node_reader_user == var.runtime_service_account &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl == var.endpoint &&
+      yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesAuth == "gke"
+    )
+    error_message = "Only the Loop identity should receive GKE endpoint access and the worker lookup reference."
   }
 }
 
@@ -320,4 +330,11 @@ run "license_version_changes_installer_revision" {
     condition     = local.config.license_version == "2" && output.revision != run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision
     error_message = "An explicit license version must be passed by reference and trigger the worker installer."
   }
+}
+
+run "worker_recovery_rejects_an_old_primary_chart" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { worker_node_recovery = true } }
+  expect_failures = [terraform_data.execution]
 }

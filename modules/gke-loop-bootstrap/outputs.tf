@@ -12,8 +12,10 @@ locals {
           sourceRanges = var.workers.loop_egress.source_ranges
         }
         clientTlsSecret = "${google_secret_manager_secret.tls["client"].id}/versions/latest"
-        # Clear the value when Helm reuses settings from a previous release.
-        caKmsKey = var.sandbox_ca_kms_key == null ? "" : var.sandbox_ca_kms_key.id
+        # Empty values clear settings retained by Helm on upgrade.
+        kubernetesApiUrl = var.options.worker_node_recovery ? var.endpoint : ""
+        kubernetesAuth   = var.options.worker_node_recovery ? "gke" : ""
+        caKmsKey         = var.sandbox_ca_kms_key == null ? "" : var.sandbox_ca_kms_key.id
       }, local.config.sandbox_image == null ? {} : { image = local.config.sandbox_image })
     }
   })

@@ -209,6 +209,7 @@ module "gke-iam" {
   braintrust_kube_svc_account      = var.braintrust_kube_svc_account
   brainstore_kube_svc_account      = var.brainstore_kube_svc_account
   loop_runtime_enabled             = local.isolated_workers != null
+  worker_node_recovery             = var.enable_loop_runtime && var.loop_runtime_options.worker_node_recovery
   loop_runtime_ca_key              = var.enable_loop_runtime && var.enable_loop_runtime_ca_key && !local.using_external_kms_keys ? { id = module.kms[0].loop_runtime_ca_key_id } : null
   sandbox_filesystems_enabled      = local.isolated_workers != null
   sandbox_filesystems_bucket_id    = module.storage.sandbox_filesystems_bucket_name

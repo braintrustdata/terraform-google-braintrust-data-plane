@@ -84,6 +84,14 @@ beyond the current workers in `gke_isolated_workers.total_max_node_count` and
 verify that the worker zones have quota and capacity for it. The controller
 starts the spare before draining a worker, and each worker needs its own node.
 
+For a compatible services release and primary Helm chart, set
+`loop_runtime_options.worker_node_recovery = true` to let Loop retire placements
+after the worker Node is deleted. Terraform grants the runtime identity
+`roles/container.clusterViewer` at project scope for the GKE DNS endpoint.
+The worker chart grants Kubernetes RBAC to get Nodes in the worker cluster.
+When turning recovery off, upgrade the primary Helm release with the new Loop
+values so it clears the previously configured recovery endpoint and auth.
+
 With module-managed KMS keys, set `enable_loop_runtime_ca_key = true` to provision
 the optional sandbox CA key. Select a primary Helm chart that advertises
 `loopRuntime.sandbox.caKmsKey` support in its release metadata, then apply the
