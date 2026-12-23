@@ -69,6 +69,7 @@ Use this setting only in Braintrust test projects.
 
 ## Grant boundaries
 
+- Standard managed BYOC grants Deployment `container.roles.bind` and `container.roles.escalate` so Helm can create and bind the application's namespaced Roles. GKE's RBAC delegation checks do not count ordinary IAM permissions. These project-wide grants allow Deployment to grant itself arbitrary namespaced Kubernetes permissions, including pod sessions, logs, and service account tokens, in any cluster it can access in the project. Deployment has no direct `container.clusterRoles.bind` or `container.clusterRoles.escalate` grant. The dedicated project is the security boundary. Customer-managed IAM must review these grants explicitly; this standard bootstrap does not establish acceptance of that model.
 - Storage and KMS grants exclude direct administration of the bootstrap buckets and their selected keys.
 - Evidence permits object creation and list access, without content reads, replacement, or deletion.
 - Managed PostgreSQL secret access uses the reserved `-postgres-password` suffix.
@@ -82,7 +83,7 @@ Use this setting only in Braintrust test projects.
 - External key projects grant only `iam.roles.get` and `resourcemanager.projects.get` for readiness metadata.
 - The Loop DNS role is unchanged. It holds zone administration, including `dns.managedZones.setIamPolicy`, without a condition.
 
-Through its own IAM roles, Deployment excludes direct token creation, service account keys, HMAC, interactive pod sessions, logs, and general object payload access. Through the installer account, it can reach cluster-admin in both clusters, which includes Kubernetes pod sessions, logs, and service account tokens.
+Deployment's IAM list excludes direct token creation, service account keys, HMAC, interactive pod sessions, logs, and general object payload access. Its Role delegation permissions allow it to obtain namespaced Kubernetes permissions for sessions, logs, and tokens. Through the installer account, it can also reach cluster-admin in both clusters. The missing direct IAM grants do not establish an effective prohibition on those Kubernetes operations.
 It also excludes API disablement, quota administration, destructive KMS operations, custom role administration, and organization administration.
 The deletion of buckets, Cloud SQL instances, and backups stays in the data plane grants for now.
 
