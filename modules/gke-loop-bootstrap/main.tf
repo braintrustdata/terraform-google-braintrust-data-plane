@@ -112,6 +112,10 @@ resource "terraform_data" "execution" {
       error_message = "Select a primary Helm chart that supports GKE Node recovery before enabling worker_node_recovery."
     }
     precondition {
+      condition     = var.sandbox_ca_kms_key == null || try(local.primary_bundle.sandbox_ca_kms == true, false)
+      error_message = "Select a primary Helm chart that supports loopRuntime.sandbox.caKmsKey before enabling the sandbox CA key."
+    }
+    precondition {
       condition = local.primary_services_version != null && (
         (local.custom_images || try(local.artifacts_version == "v${trimprefix(local.bundle.services_version, "v")}", false)) &&
         can(regex("^[0-9a-f]{64}$", local.chart_sha256)) &&

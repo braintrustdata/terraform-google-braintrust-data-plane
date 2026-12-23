@@ -53,12 +53,12 @@ override_data {
 
 override_data {
   target = module.gke_loop_bootstrap[0].data.http.chart_manifest[0]
-  values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:4561df8b3305f7171cb4ea6049dd60a3a493a5fd3133dd3788f14651359e915c\"}}" }
+  values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:cccfdbe5c143b15c9faf277026513b88abedc01a2121329d9bf356a8ab81bd62\"}}" }
 }
 
 override_data {
   target = module.gke_loop_bootstrap[0].data.http.chart_config[0]
-  values = { status_code = 200, response_body = "{\"version\":\"7.8.1\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.29.0\\\",\\\"worker_chart_url\\\":\\\"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz\\\",\\\"worker_chart_sha256\\\":\\\"df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6\\\",\\\"runtime_tag\\\":\\\"v2.29.0\\\"}\"}}" }
+  values = { status_code = 200, response_body = "{\"version\":\"7.8.1\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.29.0\\\",\\\"worker_chart_url\\\":\\\"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz\\\",\\\"worker_chart_sha256\\\":\\\"df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6\\\",\\\"runtime_tag\\\":\\\"v2.29.0\\\",\\\"sandbox_ca_kms\\\":true,\\\"worker_node_recovery\\\":true}\"}}" }
 }
 
 run "disabled_by_default" {
@@ -68,9 +68,33 @@ run "disabled_by_default" {
     error_message = "Disabled workers must not provision checkpoint storage."
   }
   assert {
-    condition     = output.loop_runtime == null && output.loop_runtime_service_account == null && output.gke_isolated_workers == null && output.gke_cluster_mode == "autopilot" && length(module.gke_isolated_services_pool) == 0 && length(module.gke_isolated_workers_cluster) == 0
+    condition     = output.loop_runtime == null && output.loop_runtime_service_account == null && output.loop_runtime_ca_key_id == null && module.kms[0].loop_runtime_ca_key_id == null && output.gke_isolated_workers == null && output.gke_cluster_mode == "autopilot" && length(module.gke_isolated_services_pool) == 0 && length(module.gke_isolated_workers_cluster) == 0
     error_message = "Existing deployments must create no isolated worker infrastructure."
   }
+}
+
+run "ca_key_requires_loop_runtime" {
+  command = plan
+  variables { enable_loop_runtime_ca_key = true }
+  assert {
+    condition     = module.kms[0].loop_runtime_ca_key_id == null && output.loop_runtime_ca_key_id == null
+    error_message = "The sandbox CA key must not be created while Loop Runtime is disabled."
+  }
+}
+
+run "managed_ca_key_rejects_external_kms_keys" {
+  command = plan
+  variables {
+    enable_loop_runtime        = true
+    enable_loop_runtime_ca_key = true
+    kms_key_ids = {
+      cloud_sql = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/cloud-sql"
+      redis     = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/redis"
+      gcs       = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/storage"
+      gke       = "projects/example/locations/us-central1/keyRings/data/cryptoKeys/gke"
+    }
+  }
+  expect_failures = [var.enable_loop_runtime_ca_key]
 }
 
 run "loop_discovery_sanitizes_deployment_name" {
@@ -697,8 +721,19 @@ run "reject_noncanonical_authorized_cidrs" {
 run "loop_flag_provisions_its_dependencies" {
   command = apply
   variables {
-    enable_loop_runtime  = true
-    loop_runtime_options = { helm_chart_version = "7.8.1" }
+    enable_loop_runtime        = true
+    enable_loop_runtime_ca_key = true
+    loop_runtime_options       = { helm_chart_version = "7.8.1", worker_node_recovery = true }
+  }
+  assert {
+    condition = (
+      output.loop_runtime_ca_key_id != null &&
+      output.loop_runtime_ca_key_id == module.kms[0].loop_runtime_ca_key_id &&
+      output.loop_runtime_ca_key_id != module.kms[0].kms_key_id &&
+      yamldecode(output.loop_runtime_helm_values_yaml).loopRuntime.sandbox.caKmsKey == output.loop_runtime_ca_key_id &&
+      yamldecode(output.loop_runtime_helm_values_yaml).loopRuntime.sandbox.kubernetesAuth == "gke"
+    )
+    error_message = "Loop Runtime must receive a dedicated CA key alongside its GKE recovery configuration."
   }
   assert {
     condition = (
@@ -737,7 +772,8 @@ run "bucket_changes_keep_the_existing_loop_execution" {
   command = plan
   variables {
     enable_loop_runtime            = true
-    loop_runtime_options           = { helm_chart_version = "7.8.1" }
+    enable_loop_runtime_ca_key     = true
+    loop_runtime_options           = { helm_chart_version = "7.8.1", worker_node_recovery = true }
     gcs_additional_allowed_origins = ["https://extra.example.com"]
   }
   assert {

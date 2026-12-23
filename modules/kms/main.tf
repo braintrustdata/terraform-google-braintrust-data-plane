@@ -33,6 +33,16 @@ resource "google_kms_crypto_key" "kms" {
   }
 }
 
+resource "google_kms_crypto_key" "loop_runtime_ca" {
+  count           = var.loop_runtime_ca_key_enabled ? 1 : 0
+  name            = "${var.deployment_name}-loop-sandbox-ca"
+  key_ring        = google_kms_key_ring.kms.id
+  purpose         = "ENCRYPT_DECRYPT"
+  rotation_period = "31536000s"
+  deletion_policy = "ABANDON"
+  labels          = local.common_labels
+}
+
 # Both clusters use the deployment key and the same project service agents.
 resource "google_kms_crypto_key_iam_member" "gke_cluster_cmek" {
   count         = var.grant_gke_access ? 1 : 0
