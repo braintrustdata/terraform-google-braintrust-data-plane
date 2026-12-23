@@ -2,7 +2,56 @@
   "image": "docker.io/google/cloud-sdk@sha256:c7bfda100092fb4976fd879ac60afe524f220ccd8e0f0c2cb666f5dd2a7cffda",
   "helm_url": "https://get.helm.sh/helm-v3.22.1-linux-amd64.tar.gz",
   "helm_sha256": "896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea",
-  "chart_url": "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz",
-  "chart_sha256": "df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03",
-  "services_version": "v2.29.0"
+  "legacy_charts": {
+    "7.3.0": "v2.24.0",
+    "7.4.0": "v2.25.0",
+    "7.5.0": "v2.26.0",
+    "7.6.0": "v2.27.0",
+    "7.7.0": "v2.28.0",
+    "7.8.0": "v2.29.0"
+  },
+  "legacy_bundles": {
+    "v2.24.0": {
+      "services_version": "v2.24.0",
+      "worker_chart_url": "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/062fbf5e1090e1f624eda6d6f9dfe7af05921e3d90a6405d330feb7866775ad2/sandbox-service-0.1.0.tgz",
+      "worker_chart_sha256": "062fbf5e1090e1f624eda6d6f9dfe7af05921e3d90a6405d330feb7866775ad2",
+      "worker_image": "public.ecr.aws/braintrust/sandbox-service:053f8aef2ad66bb17ef868e35e0c3f9263e05c93",
+      "guest_image": "public.ecr.aws/braintrust/codex-runtime@sha256:6d7c649f35f335377d48fadd9b251e4ad4987d03427cc9ea730b87024c0811b5"
+    },
+    "v2.25.0": {
+      "services_version": "v2.25.0",
+      "worker_chart_url": "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/062fbf5e1090e1f624eda6d6f9dfe7af05921e3d90a6405d330feb7866775ad2/sandbox-service-0.1.0.tgz",
+      "worker_chart_sha256": "062fbf5e1090e1f624eda6d6f9dfe7af05921e3d90a6405d330feb7866775ad2",
+      "worker_image": "public.ecr.aws/braintrust/sandbox-service:0b67163ec8aaa7edb8c1ae8552aa08bceb8ab4b0",
+      "guest_image": "public.ecr.aws/braintrust/codex-runtime@sha256:8614cab91d40e79f66d98c67286d95af21b08844973c26ae82c69f8e9916c8c8"
+    },
+    "v2.26.0": {
+      "services_version": "v2.26.0",
+      "worker_chart_url": "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/a7357c8608ae8cc4fcce96af000393722aaa3d3633da569d6ff49f757d367c51/sandbox-service-0.1.0.tgz",
+      "worker_chart_sha256": "a7357c8608ae8cc4fcce96af000393722aaa3d3633da569d6ff49f757d367c51",
+      "worker_image": "public.ecr.aws/braintrust/sandbox-service:4ebdadcd4d47d5b741ac3e56532c06db21b63e38",
+      "guest_image": "public.ecr.aws/braintrust/codex-runtime@sha256:62059ee0f59d7fe267169280027ca5d1d44267c6f0bb9be5b86287f94696e3cd"
+    },
+    "v2.27.0": {
+      "services_version": "v2.27.0",
+      "worker_chart_url": "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8/sandbox-service-0.1.0.tgz",
+      "worker_chart_sha256": "42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8",
+      "worker_image": "public.ecr.aws/braintrust/sandbox-service:071b960aaf256bda53370c4757f3010fbebb0f19",
+      "guest_image": "public.ecr.aws/braintrust/codex-runtime@sha256:1398b0f9bcbc4bfa5bdb07c8f34c1e652c968e498e8b18570e6d3604a52ea0ca"
+    },
+    "v2.28.0": {
+      "services_version": "v2.28.0",
+      "worker_chart_url": "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/d291236d06604653660fa6401d37486f86f48fff7dd9b2cecec3487873f774b7/sandbox-service-0.1.0.tgz",
+      "worker_chart_sha256": "d291236d06604653660fa6401d37486f86f48fff7dd9b2cecec3487873f774b7",
+      "worker_image": "public.ecr.aws/braintrust/sandbox-service:5a541810579873b353e8ad42fe95190c3dbe4033",
+      "guest_image": "public.ecr.aws/braintrust/codex-runtime@sha256:5cffa452418e4c9d0ef6a35c6899e9697b25fda1f262e7e54381b7ca69b58d14"
+    },
+    "v2.29.0": {
+      "services_version": "v2.29.0",
+      "worker_chart_url": "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz",
+      "worker_chart_sha256": "df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03",
+      "worker_image": "public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0",
+      "guest_image": "public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6"
+    }
+  }
 }

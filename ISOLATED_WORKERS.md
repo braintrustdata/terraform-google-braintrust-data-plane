@@ -44,18 +44,45 @@ If your platform owns the worker infrastructure, use the
 [standalone bootstrap](modules/gke-loop-bootstrap) to install into that existing
 cluster and obtain the same Helm output.
 
-`loop_runtime_options` overrides `services_version`, `worker_replicas` and
-`worker_helm_values`; defaults are pinned in `modules/gke-loop-bootstrap/VERSIONS.json`.
-The runtime tag follows the worker version; keep both compatible with the primary
-API, Brainstore, routed AI Gateway and a chart supporting `loopRuntime.sandbox.clientTlsSecret`.
-For services upgrades, set `loop_runtime_options.services_version` to the selected
-primary chart's `loopRuntime.image.tag`, apply infrastructure, then the app.
-This sets the worker and runtime version without requiring a new data-plane
-module release. The worker chart has a separate pinned URL and checksum; an image
-override does not change that chart. Defaults in `VERSIONS.json` are updated with
-data-plane releases, not automatically with every primary chart release.
-`brainstore_license_secret_name` defaults to `brainstore-license-key`; set it to an
-empty string to omit worker telemetry license lookup.
+Set `loop_runtime_options.helm_chart_version` once in the infrastructure root to
+select the primary Helm chart (defaults to `7.8.0`). Bootstrap reads the Loop
+Runtime tag, worker chart, checksum, worker image, and guest image from the
+chart metadata in Amazon ECR Public. Charts 7.3.0 through 7.8.0 use their
+checked-in compatibility bundles. Bootstrap prewarms
+the default sandbox size unless you supply `prewarmTemplates` in
+`worker_helm_values`.
+
+For separate Terraform roots, set `loop_runtime_options.helm_chart_version`
+from a variable in the infrastructure root and export that same variable as
+`helm_chart_version`. In the app root, read the pin and the optional Loop
+configuration separately so the app can still plan after Loop is removed.
+
+```hcl
+helm_chart_version = data.terraform_remote_state.infra.outputs.helm_chart_version
+loop_runtime       = try(data.terraform_remote_state.infra.outputs.loop_runtime, null)
+```
+
+Apply infrastructure before the app when changing the chart version.
+
+The existing `services_version` override remains available for deliberate pins.
+A pinned services release uses its own bundle if it is published in the selected
+chart or recorded in the compatibility lock. To select a newer services release,
+choose its primary chart. A custom image tag uses the
+selected primary chart's released worker package and preserves caller-provided
+guest settings. `worker_replicas` and `worker_helm_values` continue to configure
+the workers. Set `brainstore_license_secret_name` to an empty string to omit
+worker telemetry license lookup.
+
+To rotate the license, set `loop_runtime_options.brainstore_license_secret_version`
+to the new Secret Manager version and apply. The installer reads that version
+inside Cloud Run and rolls workers through their existing drain path when the
+license changes. The default `latest` is read whenever the installer runs.
+
+The first apply with license rotation support can roll workers even if the
+license is unchanged. Before that apply or a rotation, allow one extra node
+beyond the current workers in `gke_isolated_workers.total_max_node_count` and
+verify that the worker zones have quota and capacity for it. The controller
+starts the spare before draining a worker, and each worker needs its own node.
 
 With module-managed KMS keys, set `enable_loop_runtime_ca_key = true` to provision
 the optional sandbox CA key.
@@ -325,17 +352,41 @@ checkpoint URI before removal and retain its encryption key. Before re-enabling
 workers with existing checkpoints, import the original bucket into Terraform state
 rather than creating a replacement checkpoint store.
 
-Deletion protection defaults to true. The cluster name is
+Deletion protection defaults to false with `enable_loop_runtime` and to true for
+standalone worker configurations. The cluster name is
 `<deployment_name>-gke-isolated-workers`, with a truncated prefix and six-character
 hash when needed for the 40-character limit. Changing it replaces the cluster and
 requires redeploying the worker Helm release.
 
 ## Removing Loop
 
-Set `loop_runtime_options.worker_replicas = 0`, apply and wait for sandboxes to drain.
-Disable the primary runtime and uninstall the drained worker release before setting
-`enable_loop_runtime = false` and applying infrastructure. Cluster deletion protection
-still applies; retain checkpoint storage and its key for recoverable sandboxes.
+Disable the primary Loop Runtime first so it stops sending work to the workers.
+Then set `enable_loop_runtime = false` and apply. Terraform runs the existing
+Cloud Run job in drain mode before it removes the worker infrastructure. The
+job scales workers to zero through their controller and uninstalls the Helm
+release after it drains. A timeout or failed uninstall stops removal. Inspect
+the job execution and the `sandbox-rollout` ConfigMap, then retry the apply.
+To keep Loop after interrupting removal, set `enable_loop_runtime = true` and
+apply with `-replace='module.gke_loop_bootstrap[0].terraform_data.execution'`.
+This reruns installation and restores the configured worker capacity.
+Standalone isolated-worker configurations retain their existing behavior.
+
+The installer waits up to 40 minutes. Sandbox Service v2.29.0 can forcibly
+retire a worker after its 15-minute drain deadline without confirming a
+checkpoint, which can lose local edits since the last saved checkpoint. To make
+teardown stop if workers cannot drain, add `SANDBOX_SERVICE_WORKER_DRAIN_TIMEOUT_SECONDS`
+with `value: "0"` to the `controller.env` list in
+`loop_runtime_options.worker_helm_values`. Apply with Loop still enabled before
+disabling it.
+
+The Terraform runner needs an authenticated `gcloud` with permission to execute
+the installer job with overrides and wait for its result. Use the deployment
+principal, or an identity with the corresponding Cloud Run permissions.
+
+For existing deployments, apply this module version with Loop still enabled
+once to register the drain step before disabling it. If you explicitly enabled
+deletion protection on the worker cluster, clear it in that apply if you intend
+to remove the cluster. Checkpoint storage still follows its expiry settings.
 
 ## Upgrading to v4.0.0
 
