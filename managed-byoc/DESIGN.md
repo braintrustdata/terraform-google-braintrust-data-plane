@@ -1,6 +1,7 @@
 # Bootstrap design limits
 
 The dedicated GCP project is the resource boundary.
+Standard managed Deployment can create and bind arbitrary namespaced Kubernetes Roles through project-wide IAM delegation grants. This enables unattended Helm installation and permits self-granted pod sessions, logs, and tokens. Deployment has no direct ClusterRole delegation grant, but retains its documented indirect cluster-admin path through the Loop installer. Customer-managed IAM needs a separately reviewed delegation model.
 The bootstrap supports one data plane in the project. The `deployment_name` input names it.
 The bootstrap ID and project ID determine resource names. The project number provides an identity check before resource creation.
 
