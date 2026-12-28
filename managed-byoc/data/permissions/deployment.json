@@ -38,7 +38,7 @@
     },
     "kubernetes": {
       "group": "project_wide",
-      "description": "Terraform and Helm lifecycle of Kubernetes objects, including the Loop worker resources. No interactive session or log permissions.",
+      "description": "Terraform and Helm lifecycle of Kubernetes objects, including namespaced Role delegation. Can grant itself namespaced permissions, including interactive sessions and logs.",
       "permissions": [
         "container.apiServices.create",
         "container.apiServices.delete",
@@ -155,8 +155,10 @@
         "container.roleBindings.get",
         "container.roleBindings.list",
         "container.roleBindings.update",
+        "container.roles.bind",
         "container.roles.create",
         "container.roles.delete",
+        "container.roles.escalate",
         "container.roles.get",
         "container.roles.list",
         "container.roles.update",

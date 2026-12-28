@@ -1,6 +1,8 @@
 # GCP BYOC v2 bootstrap module
 
 This module prepares an existing dedicated customer project for Braintrust-managed data planes.
+
+Deployment manages application RBAC through project-wide `container.roles.bind` and `container.roles.escalate` grants. It can grant itself arbitrary namespaced Kubernetes permissions in accessible clusters. This standard managed model assumes the project is dedicated to Braintrust. Review the [effective permissions](PERMISSIONS.md#grant-boundaries) before applying it to a project with other workloads or a customer-managed IAM design.
 It creates access identities, API configuration, and encrypted storage. It creates no data plane resources.
 
 The project must belong to a Google Cloud organization. Braintrust does not support projects outside an organization.
