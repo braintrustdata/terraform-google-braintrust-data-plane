@@ -27,6 +27,17 @@ variable "sandbox_filesystems_enabled" {
   default     = false
 }
 
+variable "sandbox_checkpoint_retention_days" {
+  type        = number
+  description = "Days before Sandbox Service checkpoint objects expire. Shared base-image chunks are retained."
+  default     = 14
+
+  validation {
+    condition     = var.sandbox_checkpoint_retention_days >= 1 && floor(var.sandbox_checkpoint_retention_days) == var.sandbox_checkpoint_retention_days
+    error_message = "`sandbox_checkpoint_retention_days` must be a positive integer."
+  }
+}
+
 variable "gcs_uniform_bucket_level_access" {
   type        = bool
   description = "Boolean to enable uniform bucket level access on Braintrust GCS buckets."
@@ -104,6 +115,12 @@ variable "gcs_kms_cmek_id" {
   type        = string
   description = "ID of Cloud KMS customer managed encryption key (CMEK) to use for Braintrust GCS buckets encryption."
   default     = null
+}
+
+variable "manage_gcs_kms_cmek_iam" {
+  type        = bool
+  description = "Whether this module manages the Cloud Storage service identity's access to gcs_kms_cmek_id. Set false when the caller owns IAM for an externally managed key."
+  default     = true
 }
 
 variable "gcs_soft_delete_retention_days" {
