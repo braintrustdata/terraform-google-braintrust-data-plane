@@ -6,7 +6,7 @@ The deployer grants have three groups. Each group has a different limit.
 
 | Group | Contents | Limit |
 | --- | --- | --- |
-| Project-wide | Reads that a name condition cannot match, including the network endpoint groups that GKE names for an ingress and retained Cloud SQL backup metadata, Kubernetes, Cloud SQL users, service status, Loop DNS, and cleanup of a Cloud Run installer job from an earlier Loop installation. | No condition. GCP checks these requests on the project, or the API does not support conditions. |
+| Project-wide | Metadata reads including the network endpoint groups that GKE names for an ingress and retained Cloud SQL backups, Kubernetes, Cloud SQL users, service status, Loop DNS, and cleanup of a Cloud Run installer job from an earlier Loop installation. | No condition. See the Cloud SQL scope below. |
 | IAM management | IAM administration for the grants that the data-plane module makes. | Each grant allows only the roles that the module grants. The bootstrap accounts are excluded, except Workload Identity on the Loop installer account. |
 | Data plane | GKE, network, private services access, Cloud SQL, Redis, KMS, Storage, secrets, and the worker firewall role. | Name conditions on `deployment_name`, if `enable_name_conditions` is true. |
 
@@ -69,7 +69,9 @@ Use this setting only in Braintrust test projects.
 
 ## Retained Cloud SQL backup metadata
 
-Deployment receives `cloudsql.instances.list` and `cloudsql.backupRuns.get` through the project-wide `read` role. Google documents `cloudsql.instances.list` as the permission checked by [the project backups list method](https://docs.cloud.google.com/sql/docs/postgres/audit-logging#cloudsql.backups). The legacy instance-level backup list still uses `cloudsql.backupRuns.list`, which stays in the name-restricted `sql` role. The [backup collection](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/Backups/ListBackups) belongs to the project, and [backup resource names](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/Backups/GetBackup) use `projects/PROJECT/backups/BACKUP`. The SQL instance name condition cannot authorize these reads after instance deletion. The request filter selects the expected instance and final backups but does not limit IAM access.
+Deployment lists final backups through the [project backup API](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/Backups/ListBackups). Google checks [`cloudsql.instances.list`](https://docs.cloud.google.com/sql/docs/postgres/audit-logging#cloudsql.backups) at project scope for this request. Filtering the list by instance and backup type does not narrow IAM access. The legacy instance-level `cloudsql.backupRuns.list` permission stays in the name-restricted `sql` role.
+
+The bootstrap grants `cloudsql.instances.list` and `cloudsql.backupRuns.get` through the project-wide `read` role. This combination lets Deployment list backups and [read the selected backup](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/Backups/GetBackup) after instance deletion. A narrower condition for `cloudsql.backupRuns.get` has not been tested.
 
 These permissions expose SQL instance listings and backup metadata across the dedicated project. They do not grant backup creation, deletion, export, restoration, or database connections. Cloud SQL instance lifecycle permissions remain under their existing name condition. Existing bootstraps require an explicit upgrade and apply to receive this correction.
 

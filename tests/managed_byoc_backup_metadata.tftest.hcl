@@ -17,7 +17,7 @@ run "backup_metadata_survives_instance_name_conditions" {
     project_number                    = "123456789012"
     organization_id                   = "987654321012"
     region                            = "us-central1"
-    bootstrap_id                      = "bsp_01a29b0f-9af5-75a2-8369-75d6b28a4318"
+    bootstrap_id                      = "bsp_019d1234-8abc-7def-8123-456789abc111"
     braintrust_bridge_service_account = "bootstrap-bridge@braintrust-internal.iam.gserviceaccount.com"
     deployment_name                   = "braintrust"
     enable_name_conditions            = true
@@ -49,6 +49,6 @@ run "backup_metadata_survives_instance_name_conditions" {
       for permission in google_project_iam_custom_role.deployment["read"].permissions :
       !startswith(permission, "cloudsql.") || contains(["cloudsql.instances.list", "cloudsql.backupRuns.get"], permission)
     ])
-    error_message = "Project-wide SQL access must be limited to the metadata permissions required by the project backup API."
+    error_message = "Project-wide SQL access must be limited to instance listing and backup metadata reads."
   }
 }
