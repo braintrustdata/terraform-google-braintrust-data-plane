@@ -6,7 +6,7 @@ The deployer grants have three groups. Each group has a different limit.
 
 | Group | Contents | Limit |
 | --- | --- | --- |
-| Project-wide | Reads that a name condition cannot match, including the network endpoint groups that GKE names for an ingress, Kubernetes, Cloud SQL users, service status, Loop DNS, and cleanup of a Cloud Run installer job from an earlier Loop installation. | No condition. GCP checks these requests on the project, or the API does not support conditions. |
+| Project-wide | Reads that a name condition cannot match, including the network endpoint groups that GKE names for an ingress and retained Cloud SQL backup metadata, Kubernetes, Cloud SQL users, service status, Loop DNS, and cleanup of a Cloud Run installer job from an earlier Loop installation. | No condition. GCP checks these requests on the project, or the API does not support conditions. |
 | IAM management | IAM administration for the grants that the data-plane module makes. | Each grant allows only the roles that the module grants. The bootstrap accounts are excluded, except Workload Identity on the Loop installer account. |
 | Data plane | GKE, network, private services access, Cloud SQL, Redis, KMS, Storage, secrets, and the worker firewall role. | Name conditions on `deployment_name`, if `enable_name_conditions` is true. |
 
@@ -66,6 +66,12 @@ If `enable_name_conditions` is false, the data plane grants have no name terms.
 The deployer can then manage data planes with any name in the project.
 The IAM management role limits and the bootstrap exclusions stay.
 Use this setting only in Braintrust test projects.
+
+## Retained Cloud SQL backup metadata
+
+Deployment receives `cloudsql.backupRuns.list` and `cloudsql.backupRuns.get` through the project-wide `read` role. The [backup collection](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/Backups/ListBackups) belongs to the project, and [backup resource names](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/Backups/GetBackup) use `projects/PROJECT/backups/BACKUP`. The SQL instance name condition cannot authorize these reads after instance deletion. The request filter selects the expected instance and final backups but does not limit IAM access.
+
+These permissions expose backup metadata across the dedicated project. They do not grant backup creation, deletion, export, restoration, or database connections. Cloud SQL instance lifecycle permissions remain under their existing name condition. Existing bootstraps require an explicit upgrade and apply to receive this correction.
 
 ## Grant boundaries
 
