@@ -7,8 +7,10 @@
   "roles": {
     "read": {
       "group": "project_wide",
-      "description": "Reads that a name condition cannot match: operation polling, project reads, service account reads, and reads of the network endpoint groups that GKE names. No object, secret, log, or Kubernetes reads.",
+      "description": "Project-wide metadata reads for operations, projects, service accounts, GKE network endpoint groups, Cloud SQL instances and retained backups. No object, secret, log, or Kubernetes reads.",
       "permissions": [
+        "cloudsql.backupRuns.get",
+        "cloudsql.instances.list",
         "compute.globalOperations.get",
         "compute.instanceGroupManagers.list",
         "compute.networkEndpointGroups.get",
@@ -355,9 +357,8 @@
     },
     "sql": {
       "group": "data_plane",
-      "description": "Cloud SQL instance lifecycle. Users are in cloudsql_users.",
+      "description": "Cloud SQL instance lifecycle and instance backup listing. Users are in cloudsql_users. Project backup metadata reads are in read.",
       "permissions": [
-        "cloudsql.backupRuns.get",
         "cloudsql.backupRuns.list",
         "cloudsql.instances.create",
         "cloudsql.instances.delete",

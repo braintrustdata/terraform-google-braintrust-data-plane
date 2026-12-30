@@ -130,7 +130,7 @@ The customer provider pins version `8.4.0`, which retains quota preferences in G
 ## Module contract
 
 `data/contract.json` declares the contract version of the bootstrap inputs, outputs, and data files.
-The version increases when inputs, outputs, or verified grant definitions change.
+The version increases when inputs, outputs, or grant rendering rules require different behavior in the deployment management system. Compatible permission-list changes use the same contract. The immutable module commit and data digest identify their exact grant definitions and preserve historical package verification.
 A commit without the file implements contract 1.
 
 | Contract | Change |
