@@ -7,10 +7,10 @@
   "roles": {
     "read": {
       "group": "project_wide",
-      "description": "Project-wide metadata reads for operations, projects, service accounts, GKE network endpoint groups, and retained Cloud SQL backups. No object, secret, log, or Kubernetes reads.",
+      "description": "Project-wide metadata reads for operations, projects, service accounts, GKE network endpoint groups, Cloud SQL instances and retained backups. No object, secret, log, or Kubernetes reads.",
       "permissions": [
         "cloudsql.backupRuns.get",
-        "cloudsql.backupRuns.list",
+        "cloudsql.instances.list",
         "compute.globalOperations.get",
         "compute.instanceGroupManagers.list",
         "compute.networkEndpointGroups.get",
@@ -357,8 +357,9 @@
     },
     "sql": {
       "group": "data_plane",
-      "description": "Cloud SQL instance lifecycle. Users are in cloudsql_users. Backup metadata reads are in read.",
+      "description": "Cloud SQL instance lifecycle and instance backup listing. Users are in cloudsql_users. Project backup metadata reads are in read.",
       "permissions": [
+        "cloudsql.backupRuns.list",
         "cloudsql.instances.create",
         "cloudsql.instances.delete",
         "cloudsql.instances.get",

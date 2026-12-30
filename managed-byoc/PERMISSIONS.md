@@ -69,9 +69,9 @@ Use this setting only in Braintrust test projects.
 
 ## Retained Cloud SQL backup metadata
 
-Deployment receives `cloudsql.backupRuns.list` and `cloudsql.backupRuns.get` through the project-wide `read` role. The [backup collection](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/Backups/ListBackups) belongs to the project, and [backup resource names](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/Backups/GetBackup) use `projects/PROJECT/backups/BACKUP`. The SQL instance name condition cannot authorize these reads after instance deletion. The request filter selects the expected instance and final backups but does not limit IAM access.
+Deployment receives `cloudsql.instances.list` and `cloudsql.backupRuns.get` through the project-wide `read` role. Google documents `cloudsql.instances.list` as the permission checked by [the project backups list method](https://docs.cloud.google.com/sql/docs/postgres/audit-logging#cloudsql.backups). The legacy instance-level backup list still uses `cloudsql.backupRuns.list`, which stays in the name-restricted `sql` role. The [backup collection](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/Backups/ListBackups) belongs to the project, and [backup resource names](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/Backups/GetBackup) use `projects/PROJECT/backups/BACKUP`. The SQL instance name condition cannot authorize these reads after instance deletion. The request filter selects the expected instance and final backups but does not limit IAM access.
 
-These permissions expose backup metadata across the dedicated project. They do not grant backup creation, deletion, export, restoration, or database connections. Cloud SQL instance lifecycle permissions remain under their existing name condition. Existing bootstraps require an explicit upgrade and apply to receive this correction.
+These permissions expose SQL instance listings and backup metadata across the dedicated project. They do not grant backup creation, deletion, export, restoration, or database connections. Cloud SQL instance lifecycle permissions remain under their existing name condition. Existing bootstraps require an explicit upgrade and apply to receive this correction.
 
 ## Grant boundaries
 

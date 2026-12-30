@@ -25,7 +25,7 @@ run "backup_metadata_survives_instance_name_conditions" {
 
   assert {
     condition = (
-      contains(google_project_iam_custom_role.deployment["read"].permissions, "cloudsql.backupRuns.list") &&
+      contains(google_project_iam_custom_role.deployment["read"].permissions, "cloudsql.instances.list") &&
       contains(google_project_iam_custom_role.deployment["read"].permissions, "cloudsql.backupRuns.get") &&
       length(google_project_iam_member.deployment["read"].condition) == 0
     )
@@ -37,7 +37,7 @@ run "backup_metadata_survives_instance_name_conditions" {
       length(google_project_iam_member.deployment["sql"].condition) == 1 &&
       strcontains(google_project_iam_member.deployment["sql"].condition[0].expression, "projects/braintrust-test/instances/braintrust-") &&
       google_project_iam_custom_role.deployment["sql"].permissions == toset([
-        "cloudsql.instances.create", "cloudsql.instances.delete",
+        "cloudsql.backupRuns.list", "cloudsql.instances.create", "cloudsql.instances.delete",
         "cloudsql.instances.get", "cloudsql.instances.update",
       ])
     )
@@ -47,8 +47,8 @@ run "backup_metadata_survives_instance_name_conditions" {
   assert {
     condition = alltrue([
       for permission in google_project_iam_custom_role.deployment["read"].permissions :
-      !startswith(permission, "cloudsql.") || contains(["cloudsql.backupRuns.list", "cloudsql.backupRuns.get"], permission)
+      !startswith(permission, "cloudsql.") || contains(["cloudsql.instances.list", "cloudsql.backupRuns.get"], permission)
     ])
-    error_message = "Project-wide SQL access must be limited to backup metadata reads."
+    error_message = "Project-wide SQL access must be limited to the metadata permissions required by the project backup API."
   }
 }
