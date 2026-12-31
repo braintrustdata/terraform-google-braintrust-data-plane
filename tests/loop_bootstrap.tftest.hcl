@@ -286,6 +286,20 @@ run "uses_worker_bundle_from_the_requested_ecr_chart" {
   }
 }
 
+run "uses_the_release_bundle_for_the_published_7_8_1_chart" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables { options = { helm_chart_version = "7.8.1" } }
+  assert {
+    condition = (
+      length(data.http.chart_manifest) == 0 &&
+      output.services_version == "v2.29.1" &&
+      startswith(local.config.chart, "oci://public.ecr.aws/braintrust/helm/sandbox-service:2.29.1@sha256:")
+    )
+    error_message = "The published 7.8.1 chart predates release annotations and uses its checked-in v2.29.1 artifacts."
+  }
+}
+
 run "explicit_legacy_services_override_selects_its_own_bundle" {
   command = plan
   module { source = "./modules/gke-loop-bootstrap" }
