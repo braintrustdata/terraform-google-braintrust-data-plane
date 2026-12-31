@@ -33,7 +33,10 @@ defaults to `braintrust-sandbox` and the DNS service account is `external-dns`.
 
 Workers need the documented [KVM, storage and network configuration](../../ISOLATED_WORKERS.md).
 The supplied runtime identity needs Workload Identity and API/Brainstore bucket
-access; the module adds client-bundle access only. The installer account needs
+access. The module grants client-bundle access. For standalone
+`worker_node_recovery`, grant the runtime identity `roles/container.clusterViewer`
+at project scope. The worker chart grants Kubernetes RBAC to get Nodes in the
+worker cluster. The installer account needs
 Kubernetes administration and the Terraform caller must be able to act as it;
 omitting that account creates a project Kubernetes administrator automatically.
 The Terraform caller needs `roles/run.developer` to create the installer job.

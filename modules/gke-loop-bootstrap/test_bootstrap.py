@@ -57,7 +57,7 @@ def config():
         "replicas": 1, "services_version": "v2.24.0", "worker_image": "public.ecr.aws/braintrust/sandbox-service:release-sha", "sandbox_image": None, "dns_args": ["--google-project=test-project"],
         "overrides": {"env": [{"name": "CUSTOM_SETTING", "value": "custom"}]},
         "license_secret": "license", "license_version": "latest", "telemetry": "status,logs",
-        "helm_url": "https://get.helm.sh/test.tgz", "helm_sha256": "", "chart": CHART,
+        "helm_url": "https://get.helm.sh/test.tgz", "helm_sha256": "", "chart": CHART, "node_reader_user": None,
     }
 
 
@@ -373,6 +373,27 @@ class BootstrapTests(unittest.TestCase):
         rotated = bootstrap.worker_values(cfg, bundles, b"new-license")
         self.assertNotEqual(rotated.pop("tlsRevision"), before.pop("tlsRevision"))
         self.assertEqual(rotated, before)
+
+    def test_worker_lookup_is_bound_to_the_runtime_identity_when_enabled(self):
+        cfg = config()
+        bundles = {key: {"cert": key} for key in ("server", "client")}
+        self.assertNotIn("workerNodeReaderUser", bootstrap.worker_values(cfg, bundles, None))
+        cfg["node_reader_user"] = "loop@example.iam.gserviceaccount.com"
+        self.assertEqual(bootstrap.worker_values(cfg, bundles, None)["workerNodeReaderUser"], cfg["node_reader_user"])
+
+    def test_node_recovery_rejects_a_worker_chart_without_user_rbac(self):
+        cfg, archive = config(), helm_archive()
+        cfg["node_reader_user"] = "loop@example.iam.gserviceaccount.com"
+        cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
+        bundles = {kind: {"cert": "cert", "key": "key", "ca_cert": "ca"} for kind in ("server", "client")}
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(bootstrap, "tls_bundles", return_value=bundles),
+              patch.object(bootstrap.urllib.request, "urlopen", return_value=io.BytesIO(archive)),
+              patch.object(bootstrap.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=b'workerNodeReaderGroup: ""\n')) as run):
+            with self.assertRaisesRegex(RuntimeError, "does not support GKE Node recovery"):
+                bootstrap.install(FakeApi(), cfg, Path(directory))
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][1:], ["show", "values", CHART])
 
     def test_caller_overrides_cannot_change_managed_capacity_or_image(self):
         cfg = config()

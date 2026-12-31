@@ -178,6 +178,8 @@ def worker_values(config, bundles, license_key):
             {"name": managed[1], "value": ",".join(filter(None, [config["telemetry"], "metrics", "traces"]))},
             {"name": managed[2], "value": "customer"},
         ]
+    if config["node_reader_user"]:
+        values["workerNodeReaderUser"] = config["node_reader_user"]
     return values
 
 
@@ -326,6 +328,14 @@ def install(api, config, directory):
         if license_key is not None:
             kube_upsert(api, endpoint, namespace, "sandbox-telemetry", {"license-key": license_key.decode()})
     helm, kubeconfig = helm_tools(api, config, directory)
+    if config["node_reader_user"]:
+        values = subprocess.run([str(helm), "show", "values", str(chart)],
+                                env={**os.environ, "HOME": str(directory)}, capture_output=True, timeout=120)
+        if values.returncode:
+            detail = values.stderr.decode(errors="replace")[-2000:]
+            raise RuntimeError(f"Could not read worker chart values: {detail}")
+        if not re.search(rb"(?m)^workerNodeReaderUser:", values.stdout):
+            raise RuntimeError("The selected Sandbox Service worker chart does not support GKE Node recovery")
     overrides = private_file(directory / "overrides.json", json.dumps(config["overrides"]))
     managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key)))
     print("Installing worker chart and waiting for readiness", flush=True)

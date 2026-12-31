@@ -61,6 +61,12 @@ variable "loop_runtime_kube_svc_account" {
   default     = "braintrust-loop-runtime"
 }
 
+variable "worker_node_recovery" {
+  type        = bool
+  default     = false
+  description = "Grant the Loop runtime identity project-level GKE access for worker Node recovery."
+}
+
 variable "loop_runtime_enabled" {
   type        = bool
   default     = false

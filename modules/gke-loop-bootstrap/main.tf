@@ -36,6 +36,7 @@ locals {
     helm_url         = local.versions.helm_url
     helm_sha256      = local.versions.helm_sha256
     chart            = local.worker_chart
+    node_reader_user = var.options.worker_node_recovery ? var.runtime_service_account : null
   }
   command  = ["python3"]
   revision = substr(sha256(jsonencode({ config = local.config, script = filesha256("${path.module}/bootstrap.py"), image = local.versions.image, command = local.command, service_account = local.installer_service_account })), 0, 20)
@@ -105,6 +106,10 @@ resource "terraform_data" "execution" {
   triggers_replace = local.revision
 
   lifecycle {
+    precondition {
+      condition     = !var.options.worker_node_recovery || try(local.primary_bundle.worker_node_recovery == true, false)
+      error_message = "Select a primary Helm chart that supports GKE Node recovery before enabling worker_node_recovery."
+    }
     precondition {
       condition = local.primary_services_version != null && (
         (local.custom_images || try(local.artifacts_version == "v${trimprefix(local.bundle.services_version, "v")}", false)) &&

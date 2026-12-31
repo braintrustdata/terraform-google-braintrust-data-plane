@@ -21,4 +21,5 @@ output "braintrust_hmac_secret" {
 output "loop_runtime_service_account" {
   description = "Google service account email for loopRuntime.serviceAccount.googleServiceAccount in Helm."
   value       = one(google_service_account.loop_runtime[*].email)
+  depends_on  = [google_project_iam_member.worker_node_reader]
 }
