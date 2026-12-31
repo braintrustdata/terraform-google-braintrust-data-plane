@@ -46,6 +46,9 @@ class FakeApi:
         return None if method == "GET" else {}
 
 
+CHART = "oci://public.ecr.aws/braintrust/helm/sandbox-service:2.24.0@sha256:" + "a" * 64
+
+
 def config():
     return {
         "project": "test-project", "endpoint": "https://workers.example.gke.goog", "namespace": "braintrust-sandbox",
@@ -54,8 +57,8 @@ def config():
         "replicas": 1, "node_pool_name": None, "services_version": "v2.24.0", "sandbox_image": None,
         "worker_image": "public.ecr.aws/braintrust/sandbox-service:release-sha", "dns_args": ["--google-project=test-project"],
         "overrides": {"env": [{"name": "CUSTOM_SETTING", "value": "custom"}]},
-        "license_secret": "license", "license_version": "latest", "telemetry": "status,logs", "helm_url": "https://get.helm.sh/test.tgz",
-        "helm_sha256": "", "chart_url": "https://charts.example/worker.tgz", "chart_sha256": "",
+        "license_secret": "license", "license_version": "latest", "telemetry": "status,logs",
+        "helm_url": "https://get.helm.sh/test.tgz", "helm_sha256": "", "chart": CHART,
     }
 
 
@@ -210,12 +213,11 @@ class BootstrapTests(unittest.TestCase):
         cfg["license_version"] = "1"
         api.secrets["projects/test-project/secrets/license"] = [b"pinned-license", b"newer-license"]
         bundles = {kind: {"cert": kind + "-cert", "key": kind + "-private-key", "ca_cert": kind + "-peer-ca"} for kind in ("server", "client")}
-        archive, chart = helm_archive(), b"test-worker-chart"
+        archive = helm_archive()
         cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
-        cfg["chart_sha256"] = hashlib.sha256(chart).hexdigest()
         with (tempfile.TemporaryDirectory() as directory,
               patch.object(bootstrap, "tls_bundles", return_value=bundles),
-              patch.object(bootstrap.urllib.request, "urlopen", side_effect=[io.BytesIO(archive), io.BytesIO(chart)]),
+              patch.object(bootstrap.urllib.request, "urlopen", side_effect=[io.BytesIO(archive)]),
               patch.object(bootstrap.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run,
               patch.object(bootstrap.time, "monotonic", side_effect=[0, 1801]),
               patch.object(bootstrap.time, "sleep") as sleep):
@@ -231,8 +233,8 @@ class BootstrapTests(unittest.TestCase):
             self.assertIn("--atomic", args)
             self.assertIn("--wait", args)
             self.assertNotIn("test-token", args)
-            self.assertIn(str(root / "worker-chart.tgz"), args)
-            self.assertEqual((root / "worker-chart.tgz").read_bytes(), chart)
+            self.assertEqual(args[4], CHART)
+            self.assertEqual(run.call_args.kwargs["env"]["HOME"], str(root))
             sleep.assert_called_once_with(5)
         writes = [(url, body) for url, method, body in api.requests if method in ("POST", "PUT") and body.get("kind") == "Secret"]
         self.assertEqual(len(writes), 3)
@@ -319,18 +321,62 @@ class BootstrapTests(unittest.TestCase):
             bootstrap.drain(api, config(), Path("."))
             self.assertIn("--no-hooks", helm.call_args.args[0])
 
-    def test_chart_checksum_mismatch_prevents_helm_execution(self):
-        cfg, archive = config(), helm_archive()
+    def test_chart_must_be_digest_pinned_before_any_cluster_change(self):
+        for chart in (
+            "oci://public.ecr.aws/braintrust/helm/sandbox-service:2.24.0",
+            "oci://public.ecr.aws/braintrust/helm/sandbox-service@sha256:" + "a" * 64,
+            "oci://public.ecr.aws/braintrust/helm/sandbox-service:v2.24.0@sha256:" + "a" * 64,
+            "oci://example.com/braintrust/helm/sandbox-service:2.24.0@sha256:" + "a" * 64,
+            "https://charts.example/worker.tgz",
+        ):
+            with self.subTest(chart=chart):
+                api, cfg = FakeApi(), config()
+                cfg["chart"] = chart
+                with (tempfile.TemporaryDirectory() as directory,
+                      patch.object(bootstrap, "tls_bundles") as tls,
+                      patch.object(bootstrap.urllib.request, "urlopen") as urlopen,
+                      patch.object(bootstrap.subprocess, "run") as run):
+                    with self.assertRaisesRegex(RuntimeError, "digest-pinned ECR Public reference"):
+                        bootstrap.install(api, cfg, Path(directory))
+                tls.assert_not_called()
+                urlopen.assert_not_called()
+                run.assert_not_called()
+                self.assertEqual(api.requests, [])
+
+    def test_legacy_chart_is_verified_before_install(self):
+        api, cfg, archive = FakeApi(), config(), helm_archive()
+        worker_chart = b"legacy-package"
+        digest = hashlib.sha256(worker_chart).hexdigest()
+        cfg["chart"] = (
+            f"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/{digest}/sandbox-service-0.1.0.tgz"
+        )
         cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
-        cfg["chart_sha256"] = hashlib.sha256(b"expected-chart").hexdigest()
         bundles = {kind: {"cert": "cert", "key": "key", "ca_cert": "ca"} for kind in ("server", "client")}
         with (tempfile.TemporaryDirectory() as directory,
-              patch.object(bootstrap, "tls_bundles", return_value=bundles),
-              patch.object(bootstrap.urllib.request, "urlopen", side_effect=[io.BytesIO(archive), io.BytesIO(b"changed-chart")]),
-              patch.object(bootstrap.subprocess, "run") as run):
+              patch.object(bootstrap, "tls_bundles", return_value=bundles) as tls,
+              patch.object(bootstrap.urllib.request, "urlopen", side_effect=[
+                  io.BytesIO(b"wrong-package"), io.BytesIO(worker_chart), io.BytesIO(archive),
+              ]),
+              patch.object(bootstrap.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as helm):
             with self.assertRaisesRegex(RuntimeError, "Worker chart checksum mismatch"):
-                bootstrap.install(FakeApi(), cfg, Path(directory))
-        run.assert_not_called()
+                bootstrap.install(api, cfg, Path(directory))
+            tls.assert_not_called()
+            bootstrap.install(api, cfg, Path(directory))
+            chart = Path(directory) / "worker-chart.tgz"
+            self.assertIn(str(chart), helm.call_args.args[0])
+            self.assertEqual(chart.read_bytes(), worker_chart)
+
+    def test_failed_install_reports_helm_error(self):
+        api, cfg, archive = FakeApi(), config(), helm_archive()
+        cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
+        bundles = {kind: {"cert": "cert", "key": "key", "ca_cert": "ca"} for kind in ("server", "client")}
+        failed = subprocess.CompletedProcess([], 1, stderr=b"Error: chart reference digest mismatch")
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(bootstrap, "tls_bundles", return_value=bundles),
+              patch.object(bootstrap.urllib.request, "urlopen", side_effect=[io.BytesIO(archive)]),
+              patch.object(bootstrap.subprocess, "run", return_value=failed)):
+            with self.assertRaisesRegex(RuntimeError, "digest mismatch"):
+                bootstrap.install(api, cfg, Path(directory))
 
     def test_released_sandbox_image_prewarms_unless_the_caller_supplies_templates(self):
         cfg = config()

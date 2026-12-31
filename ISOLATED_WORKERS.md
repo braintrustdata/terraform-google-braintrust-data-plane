@@ -48,7 +48,7 @@ Set `loop_runtime_options.helm_chart_version` once in the infrastructure root to
 select the primary Helm chart (defaults to `7.8.0`). Bootstrap reads the Loop
 Runtime tag, worker chart, checksum, worker image, and guest image from the
 chart metadata in Amazon ECR Public. Charts 7.3.0 through 7.8.0 use their
-checked-in compatibility bundles. Bootstrap prewarms
+checked-in release bundles. Bootstrap prewarms
 the default sandbox size unless you supply `prewarmTemplates` in
 `worker_helm_values`.
 
