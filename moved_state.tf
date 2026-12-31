@@ -32,3 +32,8 @@ moved {
   from = module.kms.google_kms_crypto_key_iam_member.gke_compute_cmek[0]
   to   = module.kms[0].google_kms_crypto_key_iam_member.gke_compute_cmek[0]
 }
+
+moved {
+  from = terraform_data.drain_loop_workers[0]
+  to   = module.gke_loop_bootstrap[0].terraform_data.drain_loop_workers[0]
+}

@@ -14,14 +14,15 @@ locals {
   gke_kms_key_id       = local.using_external_kms_keys ? local.external_kms_key_ids.gke : module.kms[0].gke_kms_key_id
 
   isolated_workers = var.enable_loop_runtime ? merge(var.gke_isolated_workers, {
-    network_cidr = coalesce(var.gke_isolated_workers.network_cidr, "10.82.0.0/16")
+    deletion_protection = coalesce(var.gke_isolated_workers.deletion_protection, false)
+    network_cidr        = coalesce(var.gke_isolated_workers.network_cidr, "10.82.0.0/16")
     discovery = var.gke_isolated_workers.discovery != null ? var.gke_isolated_workers.discovery : {
       dns_name                     = "sandbox.${replace(var.deployment_name, "_", "-")}.internal"
       runtime_source_ranges        = null
       external_dns_namespace       = "braintrust-sandbox"
       external_dns_service_account = "external-dns"
     }
-  }) : (var.gke_isolated_workers.enabled ? var.gke_isolated_workers : null)
+  }) : (var.gke_isolated_workers.enabled ? merge(var.gke_isolated_workers, { deletion_protection = coalesce(var.gke_isolated_workers.deletion_protection, true) }) : null)
 
   isolated_cluster_prefix = length(var.deployment_name) <= 19 ? replace(var.deployment_name, "_", "-") : "${substr(replace(var.deployment_name, "_", "-"), 0, 12)}-${substr(sha256(var.deployment_name), 0, 6)}"
   isolated_cluster_name   = "${local.isolated_cluster_prefix}-gke-isolated-workers"
@@ -46,7 +47,9 @@ locals {
 
 data "google_client_config" "current" {}
 
-data "google_project" "current" {}
+data "google_project" "current" {
+  project_id = data.google_client_config.current.project
+}
 
 data "google_compute_subnetwork" "primary_for_isolation" {
   count     = local.isolated_workers == null ? 0 : (!var.create_vpc ? 1 : 0)
@@ -270,13 +273,28 @@ module "gke_loop_bootstrap" {
   source = "./modules/gke-loop-bootstrap"
   count  = var.enable_loop_runtime ? 1 : 0
 
-  deployment_name              = var.deployment_name
-  region                       = data.google_client_config.current.region
+  deployment_name = var.deployment_name
+  region          = data.google_client_config.current.region
+  project = {
+    id     = data.google_project.current.project_id
+    number = data.google_project.current.number
+  }
   runtime_service_account      = module.gke-iam.loop_runtime_service_account
   deploy_service_account_email = var.loop_runtime_options.installer_service_account_email != null ? var.loop_runtime_options.installer_service_account_email : var.deploy_service_account_email
   workers                      = local.isolated_workers_output
   options                      = var.loop_runtime_options
   endpoint                     = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
+  drain_on_destroy             = true
+
+  # Keep these dependencies for teardown. Pass project identity from the caller
+  # so deferred bootstrap data reads do not rerun installation on bucket changes.
+  depends_on = [
+    module.gke_isolated_workers_pool,
+    module.gke_isolated_services_pool,
+    module.gke_isolated_workers_network,
+    module.gke-iam,
+    module.storage,
+  ]
 }
 
 # Initial node counts are per zone, so a one-node minimum needs one zone.

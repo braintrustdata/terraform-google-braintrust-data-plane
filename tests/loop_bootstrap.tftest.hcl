@@ -93,6 +93,23 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
     error_message = "The installer must pull the Sandbox Service chart from ECR Public, pinned by digest to the release in VERSIONS.json."
   }
 }
+run "caller_project_identity_keeps_the_existing_execution" {
+  command = plan
+  module { source = "./modules/gke-loop-bootstrap" }
+  variables {
+    project = { id = "test-project", number = "123456789012" }
+  }
+  assert {
+    condition = (
+      length(data.google_client_config.current) == 0 &&
+      length(data.google_project.current) == 0 &&
+      output.revision == run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.revision &&
+      output.execution_token == run.apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference.execution_token
+    )
+    error_message = "Passing the same project identity must avoid deferred metadata reads and retain the applied installer execution."
+  }
+}
+
 run "reuse_existing_deployment_identity_without_another_admin_grant" {
   command = plan
   module { source = "./modules/gke-loop-bootstrap" }
