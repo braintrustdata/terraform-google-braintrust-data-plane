@@ -20,6 +20,8 @@ class FakeApi:
         self.secrets = {}
         self.requests = []
         self.pending_worker_checks = 0
+        self.installed_workload = None
+        self.rollout_observation = None
 
     def read_secret(self, name, version="latest"):
         values = self.secrets.get(name, [])
@@ -38,7 +40,11 @@ class FakeApi:
 
     def request(self, url, method="GET", body=None, missing=False):
         self.requests.append((url, method, body))
+        if url.endswith("/configmaps/sandbox-rollout") and self.rollout_observation is not None:
+            return {"data": self.rollout_observation}
         if "/statefulsets/" in url:
+            if missing:
+                return self.installed_workload
             ready = self.pending_worker_checks == 0
             self.pending_worker_checks = max(0, self.pending_worker_checks - 1)
             return {"metadata": {"generation": 1}, "spec": {"replicas": 1},
@@ -207,7 +213,7 @@ class BootstrapTests(unittest.TestCase):
                 bootstrap.tls_bundles(api, cfg, Path(directory))
             self.assertEqual(api.secrets[name], [b'{"cert":"incomplete"}'])
 
-    def test_install_waits_for_draining_workers_and_keeps_keys_out_of_helm(self):
+    def test_first_install_waits_for_workers_and_keeps_keys_out_of_helm(self):
         api, cfg = FakeApi(), config()
         api.pending_worker_checks = 1
         cfg["license_version"] = "1"
@@ -320,6 +326,43 @@ class BootstrapTests(unittest.TestCase):
             api.request.side_effect = [None, None, {"items": []}]
             bootstrap.drain(api, config(), Path("."))
             self.assertIn("--no-hooks", helm.call_args.args[0])
+
+    def test_upgrade_waits_until_the_managed_pool_has_a_confirmed_rollout(self):
+        api, cfg = FakeApi(), config()
+        api.rollout_observation = {"workload_uid": "workers-uid", "revision": "observed", "replicas": "1"}
+        bundles = {kind: {"cert": "cert", "key": "key", "ca_cert": "ca"} for kind in ("server", "client")}
+        archive = helm_archive()
+        cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
+        cases = (
+            # Target pool, selector on the live template, update revision, observed generation, floor, wait.
+            (None, None, "pending", 2, 1, False),
+            ("existing", "existing", "observed", 2, 1, False),
+            ("existing", "existing", "observed", 2, 0, True),
+            ("replacement", "existing", "observed", 2, 1, True),
+            ("replacement", "replacement", "pending", 2, 1, True),
+            ("replacement", "replacement", "observed", 1, 1, True),
+            ("replacement", "replacement", "observed", 2, 1, False),
+        )
+        for pool, selector, revision, observed_generation, replicas, should_wait in cases:
+            with self.subTest(pool=pool, selector=selector, revision=revision, replicas=replicas, observed_generation=observed_generation):
+                cfg["node_pool_name"] = pool
+                cfg["replicas"] = replicas
+                node_selector = {"cloud.google.com/gke-nodepool": selector} if selector else {}
+                api.installed_workload = {
+                    "metadata": {"uid": "workers-uid", "generation": 2},
+                    "spec": {"replicas": 1, "template": {"spec": {"nodeSelector": node_selector}}},
+                    "status": {"observedGeneration": observed_generation, "updateRevision": revision},
+                }
+                with (tempfile.TemporaryDirectory() as directory,
+                      patch.object(bootstrap, "tls_bundles", return_value=bundles),
+                      patch.object(bootstrap.urllib.request, "urlopen", return_value=io.BytesIO(archive)),
+                      patch.object(bootstrap.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run,
+                      patch.object(bootstrap, "wait_for_workers") as wait):
+                    bootstrap.install(api, cfg, Path(directory))
+                self.assertEqual(wait.call_count, int(should_wait))
+                args = run.call_args.args[0]
+                self.assertEqual("--wait" in args, should_wait)
+                self.assertEqual("--atomic" in args, should_wait)
 
     def test_chart_must_be_digest_pinned_before_any_cluster_change(self):
         for chart in (
