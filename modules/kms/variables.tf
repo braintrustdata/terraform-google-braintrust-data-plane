@@ -17,6 +17,12 @@ variable "grant_gke_access" {
   default     = false
   description = "Grant the project GKE and Compute service agents access to this key."
 }
+
+variable "loop_runtime_ca_key_enabled" {
+  type        = bool
+  default     = false
+  description = "Create a dedicated wrapping key for Loop Runtime sandbox certificate authorities."
+}
 variable "project_number" {
   type        = string
   default     = null

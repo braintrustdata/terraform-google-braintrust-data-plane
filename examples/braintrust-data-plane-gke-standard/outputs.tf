@@ -75,6 +75,10 @@ output "loop_runtime_service_account" {
   value = module.braintrust-data-plane.loop_runtime_service_account
 }
 
+output "loop_runtime_ca_key_id" {
+  value = try(module.braintrust-data-plane.loop_runtime_ca_key_id, null)
+}
+
 output "loop_runtime" {
   value = module.braintrust-data-plane.loop_runtime
 }

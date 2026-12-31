@@ -23,3 +23,8 @@ output "loop_runtime_service_account" {
   value       = one(google_service_account.loop_runtime[*].email)
   depends_on  = [google_project_iam_member.worker_node_reader]
 }
+
+output "loop_runtime_ca_key_id" {
+  description = "Sandbox CA wrapping key ID after the Loop Runtime grant exists."
+  value       = one(google_kms_crypto_key_iam_member.loop_runtime_ca[*].crypto_key_id)
+}

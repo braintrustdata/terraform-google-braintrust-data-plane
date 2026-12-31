@@ -92,6 +92,16 @@ The worker chart grants Kubernetes RBAC to get Nodes in the worker cluster.
 When turning recovery off, upgrade the primary Helm release with the new Loop
 values so it clears the previously configured recovery endpoint and auth.
 
+With module-managed KMS keys, set `enable_loop_runtime_ca_key = true` to provision
+the optional sandbox CA key. Select a primary Helm chart that advertises
+`loopRuntime.sandbox.caKmsKey` support in its release metadata, then apply the
+generated Helm overlay.
+
+Keep the key and access while any retained checkpoints still need it. To turn
+it off, clear `loopRuntime.sandbox.caKmsKey` in the primary Helm release before
+disabling `enable_loop_runtime_ca_key`. Subsequent generated overlays keep the
+value empty, including on Helm upgrades that reuse prior values.
+
 ### Retrying a failed install
 
 A failed installer execution blocks ready outputs, even if Cloud Run accepted

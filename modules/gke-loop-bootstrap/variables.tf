@@ -24,6 +24,11 @@ variable "deploy_service_account_email" {
   }
 }
 variable "runtime_service_account" { type = string }
+variable "sandbox_ca_kms_key" {
+  description = "Optional Cloud KMS key for storing sandbox egress CA keys."
+  type        = object({ id = string })
+  default     = null
+}
 variable "workers" {
   type = object({
     checkpoint_store = string
