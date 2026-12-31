@@ -334,17 +334,19 @@ class BootstrapTests(unittest.TestCase):
         archive = helm_archive()
         cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
         cases = (
-            # Target pool, selector on the live template, update revision, observed generation, wait.
-            (None, None, "pending", 2, False),
-            ("existing", "existing", "observed", 2, False),
-            ("replacement", "existing", "observed", 2, True),
-            ("replacement", "replacement", "pending", 2, True),
-            ("replacement", "replacement", "observed", 1, True),
-            ("replacement", "replacement", "observed", 2, False),
+            # Target pool, selector on the live template, update revision, observed generation, floor, wait.
+            (None, None, "pending", 2, 1, False),
+            ("existing", "existing", "observed", 2, 1, False),
+            ("existing", "existing", "observed", 2, 0, True),
+            ("replacement", "existing", "observed", 2, 1, True),
+            ("replacement", "replacement", "pending", 2, 1, True),
+            ("replacement", "replacement", "observed", 1, 1, True),
+            ("replacement", "replacement", "observed", 2, 1, False),
         )
-        for pool, selector, revision, observed_generation, should_wait in cases:
-            with self.subTest(pool=pool, selector=selector, revision=revision, observed_generation=observed_generation):
+        for pool, selector, revision, observed_generation, replicas, should_wait in cases:
+            with self.subTest(pool=pool, selector=selector, revision=revision, replicas=replicas, observed_generation=observed_generation):
                 cfg["node_pool_name"] = pool
+                cfg["replicas"] = replicas
                 node_selector = {"cloud.google.com/gke-nodepool": selector} if selector else {}
                 api.installed_workload = {
                     "metadata": {"uid": "workers-uid", "generation": 2},

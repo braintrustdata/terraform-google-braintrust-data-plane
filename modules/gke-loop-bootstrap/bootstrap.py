@@ -382,7 +382,7 @@ def install(api, config, directory):
     helm, kubeconfig = helm_tools(api, config, directory)
     overrides = private_file(directory / "overrides.json", json.dumps(config["overrides"]))
     managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key)))
-    wait_for_readiness = not can_upgrade_async(api, config)
+    wait_for_readiness = config["replicas"] == 0 or not can_upgrade_async(api, config)
     print("Applying Sandbox Service chart", flush=True)
     readiness_args = ["--wait", "--atomic"] if wait_for_readiness else []
     # Filesystem-preserving replacement can spend 30 minutes draining a worker.
