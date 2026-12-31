@@ -733,6 +733,7 @@ variable "brainstore_impersonation_targets" {
 variable "loop_runtime_options" {
   description = "Optional worker image, capacity, Helm and telemetry overrides for the automatic Loop bootstrap."
   type = object({
+    helm_chart_version                = optional(string)
     installer_service_account_email   = optional(string)
     services_version                  = optional(string)
     worker_replicas                   = optional(number, 1)

@@ -15,7 +15,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-CHART_REFERENCE = re.compile(r"oci://public\.ecr\.aws/braintrust/helm/sandbox-service:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}")
+CHART_REFERENCE = re.compile(r"oci://public\.ecr\.aws/braintrust/helm/sandbox-service:[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?@sha256:[0-9a-f]{64}")
+LEGACY_CHART_REFERENCE = re.compile(
+    r"https://braintrust-cf-us-east-1[.]s3[.]amazonaws[.]com/sandbox-service/"
+    r"([0-9a-f]{64})/sandbox-service-0[.]1[.]0[.]tgz"
+)
 
 
 class Api:
@@ -153,11 +157,20 @@ def worker_values(config, bundles, license_key):
     if license_key is not None:
         revision.update(hashlib.sha256(license_key).digest())
     values = {
-        "hostname": config["hostname"], "image": "public.ecr.aws/braintrust/sandbox-service:" + config["services_version"],
+        "hostname": config["hostname"], "image": config["worker_image"],
         "replicas": config["replicas"], "gitResources": True, "nodePrep": {"enabled": True}, "tlsRevision": revision.hexdigest(),
         "externalDns": {"enabled": True, "provider": "google", "extraArgs": config["dns_args"]},
         "filesystemRetention": True, "checkpointStore": config["checkpoint_store"],
     }
+    if config["sandbox_image"] and "prewarmTemplates" not in config["overrides"]:
+        values["prewarmTemplates"] = [{
+            "image": config["sandbox_image"],
+            "resources": {"vcpu_count": 1, "memory_mib": 2048},
+            "mounts": [],
+            "durable_file_systems": [],
+            "policy": {"networking": {"type": "disabled"}, "credentials": []},
+            "default_workdir": "/home/exo/workspace",
+        }]
     if license_key is not None:
         managed = ("BRAINSTORE_LICENSE_KEY", "BRAINSTORE_CONTROL_PLANE_TELEMETRY", "BRAINTRUST_ENV")
         values["env"] = [item for item in config["overrides"].get("env") or [] if item["name"] not in managed] + [
@@ -282,9 +295,17 @@ def drain(api, config, directory):
 
 def install(api, config, directory):
     validate_worker_endpoint(config)
-    # Helm checks the pulled chart against the digest, so a moved tag can't change the install.
-    if not CHART_REFERENCE.fullmatch(config["chart"]):
+    chart = config["chart"]
+    legacy = LEGACY_CHART_REFERENCE.fullmatch(chart)
+    if not CHART_REFERENCE.fullmatch(chart) and legacy is None:
         raise RuntimeError("Worker chart must be a digest-pinned ECR Public reference")
+    if legacy is not None:
+        with urllib.request.urlopen(chart, timeout=60) as response:
+            archive = response.read()
+        if hashlib.sha256(archive).hexdigest() != legacy.group(1):
+            raise RuntimeError("Worker chart checksum mismatch")
+        chart = directory / "worker-chart.tgz"
+        chart.write_bytes(archive)
     print("Preparing persistent worker TLS", flush=True)
     bundles = tls_bundles(api, config, directory)
     print("Configuring worker namespace and credentials", flush=True)
@@ -311,7 +332,7 @@ def install(api, config, directory):
     # Filesystem-preserving replacement can spend 30 minutes draining a worker.
     deadline = time.monotonic() + 2400
     # Helm keeps its registry config and chart cache under HOME, so keep them in the temporary directory.
-    result = subprocess.run([str(helm), "upgrade", "--install", "sandbox-service", config["chart"], "--namespace", namespace,
+    result = subprocess.run([str(helm), "upgrade", "--install", "sandbox-service", str(chart), "--namespace", namespace,
                              "--values", overrides, "--values", managed, "--wait", "--atomic", "--timeout", "2400s", "--history-max", "5"],
                             env={**os.environ, "KUBECONFIG": kubeconfig, "HOME": str(directory)}, capture_output=True)
     if result.returncode:

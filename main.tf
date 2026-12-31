@@ -286,9 +286,7 @@ module "gke_loop_bootstrap" {
   endpoint                     = "https://${module.gke_isolated_workers_cluster[0].gke_cluster_dns_endpoint}"
   drain_on_destroy             = true
 
-  # Keep these dependencies for teardown. Pass project identity from the caller
-  # so deferred bootstrap data reads do not rerun installation on bucket changes.
-  depends_on = [
+  worker_dependencies = [
     module.gke_isolated_workers_pool,
     module.gke_isolated_services_pool,
     module.gke_isolated_workers_network,

@@ -54,7 +54,7 @@ def config():
         "project": "test-project", "endpoint": "https://workers.example.gke.goog", "namespace": "braintrust-sandbox",
         "hostname": "workers.sandbox.example.internal", "checkpoint_store": "gs://test-checkpoints/filesystems",
         "secrets": {key: "projects/test-project/secrets/" + key for key in ("seed", "server", "client")},
-        "replicas": 1, "services_version": "v2.24.0", "dns_args": ["--google-project=test-project"],
+        "replicas": 1, "services_version": "v2.24.0", "worker_image": "public.ecr.aws/braintrust/sandbox-service:release-sha", "sandbox_image": None, "dns_args": ["--google-project=test-project"],
         "overrides": {"env": [{"name": "CUSTOM_SETTING", "value": "custom"}]},
         "license_secret": "license", "license_version": "latest", "telemetry": "status,logs",
         "helm_url": "https://get.helm.sh/test.tgz", "helm_sha256": "", "chart": CHART,
@@ -320,6 +320,29 @@ class BootstrapTests(unittest.TestCase):
                 run.assert_not_called()
                 self.assertEqual(api.requests, [])
 
+    def test_legacy_chart_is_verified_before_install(self):
+        api, cfg, archive = FakeApi(), config(), helm_archive()
+        worker_chart = b"legacy-package"
+        digest = hashlib.sha256(worker_chart).hexdigest()
+        cfg["chart"] = (
+            f"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/{digest}/sandbox-service-0.1.0.tgz"
+        )
+        cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
+        bundles = {kind: {"cert": "cert", "key": "key", "ca_cert": "ca"} for kind in ("server", "client")}
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(bootstrap, "tls_bundles", return_value=bundles) as tls,
+              patch.object(bootstrap.urllib.request, "urlopen", side_effect=[
+                  io.BytesIO(b"wrong-package"), io.BytesIO(worker_chart), io.BytesIO(archive),
+              ]),
+              patch.object(bootstrap.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as helm):
+            with self.assertRaisesRegex(RuntimeError, "Worker chart checksum mismatch"):
+                bootstrap.install(api, cfg, Path(directory))
+            tls.assert_not_called()
+            bootstrap.install(api, cfg, Path(directory))
+            chart = Path(directory) / "worker-chart.tgz"
+            self.assertIn(str(chart), helm.call_args.args[0])
+            self.assertEqual(chart.read_bytes(), worker_chart)
+
     def test_failed_install_reports_helm_error(self):
         api, cfg, archive = FakeApi(), config(), helm_archive()
         cfg["helm_sha256"] = hashlib.sha256(archive).hexdigest()
@@ -331,6 +354,16 @@ class BootstrapTests(unittest.TestCase):
               patch.object(bootstrap.subprocess, "run", return_value=failed)):
             with self.assertRaisesRegex(RuntimeError, "digest mismatch"):
                 bootstrap.install(api, cfg, Path(directory))
+
+    def test_released_sandbox_image_prewarms_unless_the_caller_supplies_templates(self):
+        cfg = config()
+        cfg["sandbox_image"] = "registry.example/codex-runtime@sha256:test"
+        bundles = {key: {"cert": key} for key in ("server", "client")}
+        values = bootstrap.worker_values(cfg, bundles, None)
+        self.assertEqual(values["prewarmTemplates"][0]["image"], cfg["sandbox_image"])
+        self.assertEqual(values["prewarmTemplates"][0]["resources"], {"vcpu_count": 1, "memory_mib": 2048})
+        cfg["overrides"]["prewarmTemplates"] = []
+        self.assertNotIn("prewarmTemplates", bootstrap.worker_values(cfg, bundles, None))
 
     def test_license_only_rotation_changes_the_worker_revision(self):
         cfg = config()
@@ -348,7 +381,7 @@ class BootstrapTests(unittest.TestCase):
         bundles = {key: {"cert": key} for key in ("server", "client")}
         values = bootstrap.worker_values(cfg, bundles, None)
         self.assertEqual(values["replicas"], 0)
-        self.assertEqual(values["image"], "public.ecr.aws/braintrust/sandbox-service:v2.24.0")
+        self.assertEqual(values["image"], cfg["worker_image"])
         self.assertEqual(values["checkpointStore"], cfg["checkpoint_store"])
         self.assertNotIn("env", values)
 

@@ -46,6 +46,21 @@ mock_provider "http" {
 
 variables { deployment_name = "braintrust" }
 
+override_data {
+  target = module.gke_loop_bootstrap[0].data.http.registry_token[0]
+  values = { status_code = 200, response_body = "{\"token\":\"test-token\"}" }
+}
+
+override_data {
+  target = module.gke_loop_bootstrap[0].data.http.chart_manifest[0]
+  values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:33b40161369f3d4d61ab9d0d8d9ab145b5f72b91424a269eaeafdb65c198a220\"}}" }
+}
+
+override_data {
+  target = module.gke_loop_bootstrap[0].data.http.chart_config[0]
+  values = { status_code = 200, response_body = "{\"version\":\"7.8.2\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.29.0\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6\\\",\\\"runtime_tag\\\":\\\"v2.29.0\\\",\\\"worker_chart\\\":\\\"oci://public.ecr.aws/braintrust/helm/sandbox-service:2.29.0@sha256:607a5068f33c95e30338c4cd02846d735651869455d3c2786357a555e4613bcf\\\"}\"}}" }
+}
+
 run "disabled_by_default" {
   command = plan
   assert {
@@ -681,7 +696,10 @@ run "reject_noncanonical_authorized_cidrs" {
 
 run "loop_flag_provisions_its_dependencies" {
   command = apply
-  variables { enable_loop_runtime = true }
+  variables {
+    enable_loop_runtime  = true
+    loop_runtime_options = { helm_chart_version = "7.8.2" }
+  }
   assert {
     condition = (
       output.gke_cluster_mode == "autopilot" &&
@@ -719,6 +737,7 @@ run "bucket_changes_keep_the_existing_loop_execution" {
   command = plan
   variables {
     enable_loop_runtime            = true
+    loop_runtime_options           = { helm_chart_version = "7.8.2" }
     gcs_additional_allowed_origins = ["https://extra.example.com"]
   }
   assert {
