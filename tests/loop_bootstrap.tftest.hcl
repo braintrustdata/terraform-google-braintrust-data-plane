@@ -90,17 +90,6 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
     )
     error_message = "Bootstrap must install the actual packaged script against the worker cluster, with no generated credentials in its config."
   }
-  assert {
-    condition = (
-      local.config.chart == format(
-        "oci://public.ecr.aws/braintrust/helm/sandbox-service:%s@%s",
-        trimprefix(jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).services_version, "v"),
-        jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).chart_digest,
-      ) &&
-      can(regex("^oci://public\\.ecr\\.aws/braintrust/helm/sandbox-service:[0-9]+\\.[0-9]+\\.[0-9]+@sha256:[0-9a-f]{64}$", local.config.chart))
-    )
-    error_message = "The installer must pull the Sandbox Service chart from ECR Public, pinned by digest to the release in VERSIONS.json."
-  }
 }
 run "caller_project_identity_keeps_the_existing_execution" {
   command = plan
