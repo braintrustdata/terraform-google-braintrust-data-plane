@@ -15,6 +15,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+CHART_REFERENCE = re.compile(r"oci://public\.ecr\.aws/braintrust/helm/sandbox-service:[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?@sha256:[0-9a-f]{64}")
+LEGACY_CHART_REFERENCE = re.compile(
+    r"https://braintrust-cf-us-east-1[.]s3[.]amazonaws[.]com/sandbox-service/"
+    r"([0-9a-f]{64})/sandbox-service-0[.]1[.]0[.]tgz"
+)
+
 
 NODE_POOL_LABEL = "cloud.google.com/gke-nodepool"
 
@@ -343,6 +349,17 @@ def drain(api, config, directory):
 
 def install(api, config, directory):
     validate_worker_endpoint(config)
+    chart = config["chart"]
+    legacy = LEGACY_CHART_REFERENCE.fullmatch(chart)
+    if not CHART_REFERENCE.fullmatch(chart) and legacy is None:
+        raise RuntimeError("Worker chart must be a digest-pinned ECR Public reference")
+    if legacy is not None:
+        with urllib.request.urlopen(chart, timeout=60) as response:
+            archive = response.read()
+        if hashlib.sha256(archive).hexdigest() != legacy.group(1):
+            raise RuntimeError("Worker chart checksum mismatch")
+        chart = directory / "worker-chart.tgz"
+        chart.write_bytes(archive)
     print("Preparing persistent worker TLS", flush=True)
     bundles = tls_bundles(api, config, directory)
     print("Configuring worker namespace and credentials", flush=True)
@@ -363,12 +380,6 @@ def install(api, config, directory):
         if license_key is not None:
             kube_upsert(api, endpoint, namespace, "sandbox-telemetry", {"license-key": license_key.decode()})
     helm, kubeconfig = helm_tools(api, config, directory)
-    with urllib.request.urlopen(config["chart_url"], timeout=60) as response:
-        archive = response.read()
-    if hashlib.sha256(archive).hexdigest() != config["chart_sha256"]:
-        raise RuntimeError("Worker chart checksum mismatch")
-    chart = directory / "worker-chart.tgz"
-    chart.write_bytes(archive)
     overrides = private_file(directory / "overrides.json", json.dumps(config["overrides"]))
     managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key)))
     wait_for_readiness = not can_upgrade_async(api, config)
@@ -376,11 +387,14 @@ def install(api, config, directory):
     readiness_args = ["--wait", "--atomic"] if wait_for_readiness else []
     # Filesystem-preserving replacement can spend 30 minutes draining a worker.
     deadline = time.monotonic() + 2400
+    # Helm keeps its registry config and chart cache under HOME, so keep them in the temporary directory.
     result = subprocess.run([str(helm), "upgrade", "--install", "sandbox-service", str(chart), "--namespace", namespace,
                              "--values", overrides, "--values", managed, *readiness_args, "--timeout", "2400s", "--history-max", "5"],
-                            env={**os.environ, "KUBECONFIG": kubeconfig}, capture_output=True)
+                            env={**os.environ, "KUBECONFIG": kubeconfig, "HOME": str(directory)}, capture_output=True)
     if result.returncode:
-        raise RuntimeError(f"Worker chart installation failed (exit {result.returncode}); inspect worker rollout events")
+        # Helm now pulls the chart itself, so include its error to tell a pull failure from a rollout failure.
+        detail = result.stderr.decode(errors="replace")[-2000:]
+        raise RuntimeError(f"Worker chart installation failed (exit {result.returncode}); inspect worker rollout events: {detail}")
     if wait_for_readiness:
         wait_for_workers(api, config, deadline)
     print("Sandbox Service chart applied; TLS retained in Secret Manager")

@@ -77,8 +77,15 @@ locals {
   use_primary_bundle       = local.custom_images || local.services_version == local.primary_services_version || try(local.artifacts_version == "v${trimprefix(local.primary_bundle.services_version, "v")}", false)
   bundle                   = local.use_primary_bundle ? local.primary_bundle : try(local.versions.legacy_bundles[local.artifacts_version], null)
 
-  worker_chart  = try(local.bundle.worker_chart_url, "")
-  chart_sha256  = try(local.bundle.worker_chart_sha256, "")
+  worker_chart  = try(local.bundle.worker_chart, "")
   worker_image  = try(local.bundle.worker_image, "")
   sandbox_image = try(local.bundle.guest_image, "")
+
+  # Only the checked-in bundles can use the original S3 packages.
+  legacy_package = !local.read_registry || !local.use_primary_bundle
+  oci_chart      = try("oci://public.ecr.aws/braintrust/helm/sandbox-service:${trimprefix(local.bundle.services_version, "v")}@sha256:", "")
+  valid_worker_chart = (
+    (local.oci_chart != "" && try(startswith(local.worker_chart, local.oci_chart), false) && can(regex("@sha256:[0-9a-f]{64}$", local.worker_chart))) ||
+    (local.legacy_package && can(regex("^https://braintrust-cf-us-east-1[.]s3[.]amazonaws[.]com/sandbox-service/[0-9a-f]{64}/sandbox-service-0[.]1[.]0[.]tgz$", local.worker_chart)))
+  )
 }
