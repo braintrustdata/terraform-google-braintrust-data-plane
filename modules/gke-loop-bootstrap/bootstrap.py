@@ -328,10 +328,9 @@ def install(api, config, directory):
         if license_key is not None:
             kube_upsert(api, endpoint, namespace, "sandbox-telemetry", {"license-key": license_key.decode()})
     helm, kubeconfig = helm_tools(api, config, directory)
-    helm_env = {**os.environ, "KUBECONFIG": kubeconfig, "HOME": str(directory)}
     if config["node_reader_user"]:
         values = subprocess.run([str(helm), "show", "values", str(chart)],
-                                env=helm_env, capture_output=True, timeout=120)
+                                env={**os.environ, "HOME": str(directory)}, capture_output=True, timeout=120)
         if values.returncode:
             detail = values.stderr.decode(errors="replace")[-2000:]
             raise RuntimeError(f"Could not read worker chart values: {detail}")
@@ -345,7 +344,7 @@ def install(api, config, directory):
     # Helm keeps its registry config and chart cache under HOME, so keep them in the temporary directory.
     result = subprocess.run([str(helm), "upgrade", "--install", "sandbox-service", str(chart), "--namespace", namespace,
                              "--values", overrides, "--values", managed, "--wait", "--atomic", "--timeout", "2400s", "--history-max", "5"],
-                            env=helm_env, capture_output=True)
+                            env={**os.environ, "KUBECONFIG": kubeconfig, "HOME": str(directory)}, capture_output=True)
     if result.returncode:
         # Helm now pulls the chart itself, so include its error to tell a pull failure from a rollout failure.
         detail = result.stderr.decode(errors="replace")[-2000:]
