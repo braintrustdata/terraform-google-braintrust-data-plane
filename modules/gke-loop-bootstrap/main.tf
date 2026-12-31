@@ -35,8 +35,7 @@ locals {
     secrets          = { for kind, secret in google_secret_manager_secret.tls : kind => secret.id }
     helm_url         = local.versions.helm_url
     helm_sha256      = local.versions.helm_sha256
-    chart_url        = local.worker_chart
-    chart_sha256     = local.chart_sha256
+    chart            = local.worker_chart
     node_reader_user = var.options.worker_node_recovery ? var.runtime_service_account : null
   }
   command  = ["python3"]
@@ -114,8 +113,7 @@ resource "terraform_data" "execution" {
     precondition {
       condition = local.primary_services_version != null && (
         (local.custom_images || try(local.artifacts_version == "v${trimprefix(local.bundle.services_version, "v")}", false)) &&
-        can(regex("^[0-9a-f]{64}$", local.chart_sha256)) &&
-        can(regex("^https://braintrust-cf-us-east-1[.]s3[.]amazonaws[.]com/sandbox-service/${local.chart_sha256}/sandbox-service-[A-Za-z0-9._-]+[.]tgz$", local.worker_chart)) &&
+        local.valid_worker_chart &&
         can(regex("^public[.]ecr[.]aws/braintrust/sandbox-service([:@])[^ /]+$", local.worker_image)) &&
         can(regex("^public[.]ecr[.]aws/braintrust/codex-runtime@sha256:[0-9a-f]{64}$", local.sandbox_image))
       )

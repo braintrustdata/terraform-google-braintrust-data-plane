@@ -47,7 +47,7 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       output.services_version == "v2.29.0" &&
       output.loop_runtime.helm_chart_version == "7.8.0" &&
       local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0" &&
-      local.config.chart_sha256 == "df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03" &&
+      local.config.chart == "oci://public.ecr.aws/braintrust/helm/sandbox-service:2.29.0@sha256:607a5068f33c95e30338c4cd02846d735651869455d3c2786357a555e4613bcf" &&
       yamldecode(output.helm_values_yaml).loopRuntime.sandbox.image == local.config.sandbox_image &&
       local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6" &&
       yamldecode(output.helm_values_yaml).loopRuntime.sandbox.kubernetesApiUrl == "" &&
@@ -88,6 +88,17 @@ run "apply_executes_bootstrap_and_exports_only_a_runtime_secret_reference" {
       google_cloud_run_v2_job.install.template[0].template[0].containers[0].args[1] == file("modules/gke-loop-bootstrap/bootstrap.py")
     )
     error_message = "Bootstrap must install the actual packaged script against the worker cluster, with no generated credentials in its config."
+  }
+  assert {
+    condition = (
+      local.config.chart == format(
+        "oci://public.ecr.aws/braintrust/helm/sandbox-service:%s@%s",
+        trimprefix(jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).services_version, "v"),
+        jsondecode(file("modules/gke-loop-bootstrap/VERSIONS.json")).chart_digest,
+      ) &&
+      can(regex("^oci://public\\.ecr\\.aws/braintrust/helm/sandbox-service:[0-9]+\\.[0-9]+\\.[0-9]+@sha256:[0-9a-f]{64}$", local.config.chart))
+    )
+    error_message = "The installer must pull the Sandbox Service chart from ECR Public, pinned by digest to the release in VERSIONS.json."
   }
 }
 run "caller_project_identity_keeps_the_existing_execution" {
@@ -258,16 +269,16 @@ run "uses_worker_bundle_from_the_requested_ecr_chart" {
   }
   override_data {
     target = data.http.chart_manifest[0]
-    values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:b553e145c9faf981663d207b36e9d55c1abb3426c9e92fbbcf9dd2dc29a2fec7\"}}" }
+    values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:3e8794f9c6b88a8c2359f76fe780212da42365821e7637ebed3bc7a1d0454f71\"}}" }
   }
   override_data {
     target = data.http.chart_config[0]
-    values = { status_code = 200, response_body = "{\"version\":\"7.7.0-rc.1\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.27.0-rc.1\\\",\\\"worker_chart_url\\\":\\\"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8/sandbox-service-0.1.0.tgz\\\",\\\"worker_chart_sha256\\\":\\\"42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:071b960aaf256bda53370c4757f3010fbebb0f19\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:1398b0f9bcbc4bfa5bdb07c8f34c1e652c968e498e8b18570e6d3604a52ea0ca\\\",\\\"runtime_tag\\\":\\\"v2.27.0-rc.1\\\",\\\"worker_node_recovery\\\":true}\"}}" }
+    values = { status_code = 200, response_body = "{\"version\":\"7.7.0-rc.1\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.27.0-rc.1\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:071b960aaf256bda53370c4757f3010fbebb0f19\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:1398b0f9bcbc4bfa5bdb07c8f34c1e652c968e498e8b18570e6d3604a52ea0ca\\\",\\\"runtime_tag\\\":\\\"v2.27.0-rc.1\\\",\\\"worker_node_recovery\\\":true,\\\"worker_chart\\\":\\\"oci://public.ecr.aws/braintrust/helm/sandbox-service:2.27.0-rc.1@sha256:dbe6f1b92eda5bc06a856e3dc64d14a80727d4ad8d8d4dacd9824680505a1ffe\\\"}\"}}" }
   }
   assert {
     condition = (
       endswith(data.http.chart_manifest[0].url, "/manifests/7.7.0-rc.1") &&
-      local.config.chart_sha256 == "42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8" &&
+      local.config.chart == "oci://public.ecr.aws/braintrust/helm/sandbox-service:2.27.0-rc.1@sha256:dbe6f1b92eda5bc06a856e3dc64d14a80727d4ad8d8d4dacd9824680505a1ffe" &&
       local.config.worker_image == "public.ecr.aws/braintrust/sandbox-service:071b960aaf256bda53370c4757f3010fbebb0f19" &&
       local.config.sandbox_image == "public.ecr.aws/braintrust/codex-runtime@sha256:1398b0f9bcbc4bfa5bdb07c8f34c1e652c968e498e8b18570e6d3604a52ea0ca" &&
       output.loop_runtime.helm_chart_version == "7.7.0-rc.1" &&
