@@ -15,6 +15,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+CHART_REFERENCE = re.compile(r"oci://public\.ecr\.aws/braintrust/helm/sandbox-service:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}")
+
 
 class Api:
     def __init__(self):
@@ -280,6 +282,9 @@ def drain(api, config, directory):
 
 def install(api, config, directory):
     validate_worker_endpoint(config)
+    # Helm checks the pulled chart against the digest, so a moved tag can't change the install.
+    if not CHART_REFERENCE.fullmatch(config["chart"]):
+        raise RuntimeError("Worker chart must be a digest-pinned ECR Public reference")
     print("Preparing persistent worker TLS", flush=True)
     bundles = tls_bundles(api, config, directory)
     print("Configuring worker namespace and credentials", flush=True)
@@ -300,22 +305,19 @@ def install(api, config, directory):
         if license_key is not None:
             kube_upsert(api, endpoint, namespace, "sandbox-telemetry", {"license-key": license_key.decode()})
     helm, kubeconfig = helm_tools(api, config, directory)
-    with urllib.request.urlopen(config["chart_url"], timeout=60) as response:
-        archive = response.read()
-    if hashlib.sha256(archive).hexdigest() != config["chart_sha256"]:
-        raise RuntimeError("Worker chart checksum mismatch")
-    chart = directory / "worker-chart.tgz"
-    chart.write_bytes(archive)
     overrides = private_file(directory / "overrides.json", json.dumps(config["overrides"]))
     managed = private_file(directory / "managed.json", json.dumps(worker_values(config, bundles, license_key)))
     print("Installing worker chart and waiting for readiness", flush=True)
     # Filesystem-preserving replacement can spend 30 minutes draining a worker.
     deadline = time.monotonic() + 2400
-    result = subprocess.run([str(helm), "upgrade", "--install", "sandbox-service", str(chart), "--namespace", namespace,
+    # Helm keeps its registry config and chart cache under HOME, so keep them in the temporary directory.
+    result = subprocess.run([str(helm), "upgrade", "--install", "sandbox-service", config["chart"], "--namespace", namespace,
                              "--values", overrides, "--values", managed, "--wait", "--atomic", "--timeout", "2400s", "--history-max", "5"],
-                            env={**os.environ, "KUBECONFIG": kubeconfig}, capture_output=True)
+                            env={**os.environ, "KUBECONFIG": kubeconfig, "HOME": str(directory)}, capture_output=True)
     if result.returncode:
-        raise RuntimeError(f"Worker chart installation failed (exit {result.returncode}); inspect worker rollout events")
+        # Helm now pulls the chart itself, so include its error to tell a pull failure from a rollout failure.
+        detail = result.stderr.decode(errors="replace")[-2000:]
+        raise RuntimeError(f"Worker chart installation failed (exit {result.returncode}); inspect worker rollout events: {detail}")
     wait_for_workers(api, config, deadline)
     print("Loop workers installed; TLS retained in Secret Manager")
 
