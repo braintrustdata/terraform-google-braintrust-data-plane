@@ -51,9 +51,11 @@ API, Brainstore, routed AI Gateway and a chart supporting `loopRuntime.sandbox.c
 For services upgrades, set `loop_runtime_options.services_version` to the selected
 primary chart's `loopRuntime.image.tag`, apply infrastructure, then the app.
 This sets the worker and runtime version without requiring a new data-plane
-module release. The worker chart has a separate pinned URL and checksum; an image
-override does not change that chart. Defaults in `VERSIONS.json` are updated with
-data-plane releases, not automatically with every primary chart release.
+module release. The worker chart comes from
+`oci://public.ecr.aws/braintrust/helm/sandbox-service`, pinned by digest to the
+release in `VERSIONS.json`; an image override does not change that chart.
+Defaults in `VERSIONS.json` are locked by `./lock_versions` when a data-plane
+release sets `services_version`, not automatically with every primary chart release.
 `brainstore_license_secret_name` defaults to `brainstore-license-key`; set it to an
 empty string to omit worker telemetry license lookup.
 
