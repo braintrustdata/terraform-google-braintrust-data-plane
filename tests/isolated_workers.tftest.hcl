@@ -53,12 +53,12 @@ override_data {
 
 override_data {
   target = module.gke_loop_bootstrap[0].data.http.chart_manifest[0]
-  values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:4561df8b3305f7171cb4ea6049dd60a3a493a5fd3133dd3788f14651359e915c\"}}" }
+  values = { status_code = 200, response_body = "{\"config\":{\"mediaType\":\"application/vnd.cncf.helm.config.v1+json\",\"digest\":\"sha256:ca6f87d5ba7f0abb4ac7bd07274da0764a4b54a178146f52abfdb485835e90b9\"}}" }
 }
 
 override_data {
   target = module.gke_loop_bootstrap[0].data.http.chart_config[0]
-  values = { status_code = 200, response_body = "{\"version\":\"7.8.1\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.29.0\\\",\\\"worker_chart_url\\\":\\\"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz\\\",\\\"worker_chart_sha256\\\":\\\"df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6\\\",\\\"runtime_tag\\\":\\\"v2.29.0\\\"}\"}}" }
+  values = { status_code = 200, response_body = "{\"version\":\"7.8.1\",\"annotations\":{\"braintrust.dev/sandbox-release\":\"{\\\"services_version\\\":\\\"v2.29.0\\\",\\\"worker_image\\\":\\\"public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0\\\",\\\"guest_image\\\":\\\"public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6\\\",\\\"runtime_tag\\\":\\\"v2.29.0\\\",\\\"worker_chart\\\":\\\"oci://public.ecr.aws/braintrust/helm/sandbox-service:2.29.0@sha256:607a5068f33c95e30338c4cd02846d735651869455d3c2786357a555e4613bcf\\\"}\"}}" }
 }
 
 run "disabled_by_default" {
